@@ -261,7 +261,7 @@ export function renderPage(reg) {
       <a href="tel:+18606814438">860-681-4438</a><br>
       <a href="https://aloha-ai-consulting.vercel.app" target="_blank" rel="noopener">aloha-ai-consulting.vercel.app</a>
     </div>
-  </footer>
+  <p><a href="https://github.com/rn-collins/aloha-dea-tracker" target="_blank" rel="noopener noreferrer">View source on GitHub ↗</a></p></footer>
 </div>
 
 <script>

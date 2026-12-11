@@ -2,7 +2,7 @@
 // the register loader (api/_register.js). The underscore keeps it out of
 // Vercel's routing.
 
-export const HIGH_SIGNAL = new Set(['Final Rule', 'Proposed Rule', 'Notice of Intent', 'Temporary Order', 'APQ / Quota']);
+export const HIGH_SIGNAL = new Set(['Final Rule', 'Proposed Rule', 'Notice of Intent', 'Temporary Order', 'Withdrawal', 'APQ / Quota']);
 
 export function textFor(doc) {
   return `${doc.title || ''} ${doc.abstract || ''}`.toLowerCase();
@@ -25,6 +25,14 @@ export function isNoticeOfIntent(text) {
   return /\bnotice\s+of\s+intent\s+to\s+(publish|issue)\s+a\s+temporary\s+(scheduling\s+)?order\b/.test(text);
 }
 
+// A withdrawal takes back an earlier document. Its title or action line says so
+// ("Withdrawal of ...", "...; Withdrawal"). The abstract is not used: an order
+// that replaces a withdrawn one mentions the withdrawal there too.
+export function isWithdrawal(doc) {
+  const says = (v) => /^\s*withdrawal of\b|;\s*withdrawal\.?\s*$/i.test(String(v || ''));
+  return says(doc.title) || says(doc.action);
+}
+
 function isTemporaryAction(text) {
   return /\btemporary (placement|scheduling|order|extension)\b|\btemporarily (place|placing|schedule|scheduling)\b/.test(text);
 }
@@ -40,7 +48,9 @@ export function classify(doc) {
   let category = 'General Notice';
 
   // Strong title/abstract patterns take precedence over Federal Register document type.
-  if (isNoticeOfIntent(text)) category = 'Notice of Intent';
+  // Case notices about one registrant have the type Notice and stay out.
+  if (isWithdrawal(doc) && doc.type !== 'Notice' && /\bschedul|\bcontrolled substances?\b|\blist i{1,2} chemical/.test(text)) category = 'Withdrawal';
+  else if (isNoticeOfIntent(text)) category = 'Notice of Intent';
   else if (isRegistration(text)) category = 'Registration';
   else if (isQuota(text)) category = 'APQ / Quota';
   else if (isTemporaryAction(text)) category = 'Temporary Order';
@@ -54,10 +64,14 @@ export function classify(doc) {
 }
 
 
-// Records stored before the "Notice of Intent" type existed say "Temporary
-// Order". Correct them on read with the same test the sweep now uses, so the
-// register is accurate before the next Monday sweep rewrites the store.
+// Records stored before the "Notice of Intent" and "Withdrawal" types existed
+// carry an older label. Correct them on read with the same tests the sweep now
+// uses, so the register is accurate before the next Monday sweep rewrites the
+// store.
 export function correctStored(doc) {
+  if (doc && HIGH_SIGNAL.has(doc.category) && doc.category !== 'Withdrawal' && isWithdrawal(doc)) {
+    return { ...doc, category: 'Withdrawal', signal_tier: 'high' };
+  }
   if (doc && doc.category === 'Temporary Order' && isNoticeOfIntent(textFor(doc))) {
     return { ...doc, category: 'Notice of Intent', signal_tier: 'high' };
   }

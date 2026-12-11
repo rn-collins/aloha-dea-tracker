@@ -434,7 +434,7 @@ ${tapeHtml ? `<div class="ticker" id="ticker"><span class="ticker-label">Latest 
       </div>
       <nav class="filters" aria-label="Filter by document type">
         <div class="cat-row" id="cat-row">${pills.primary}</div>
-        ${pills.types ? `<details class="more-types" id="more-types"><summary>More types</summary><div class="cat-row" id="cat-row-types">${pills.types}</div></details>` : ''}
+        <details class="more-types" id="more-types"${pills.types ? '' : ' hidden'}><summary>More types</summary><div class="cat-row" id="cat-row-types">${pills.types}</div></details>
       </nav>
 
       <div class="section-label" id="doc-section-label">${sectionLabel}</div>
@@ -475,6 +475,7 @@ ${inWeek.toString()}
 ${docCardsHtml.toString()}
 ${pillHtml.toString()}
 ${checkLine.toString()}
+${renderWeek.toString()}
 
 let allDocs = [];
 let activeFilter = 'High-signal';
@@ -570,8 +571,15 @@ async function load() {
       pillHtml('This week', weekCount, activeFilter === 'This week') +
       pillHtml('High-signal', data.high_signal_count, activeFilter === 'High-signal') +
       pillHtml('All', allDocs.length, activeFilter === 'All');
-    const typeRow = document.getElementById('cat-row-types');
-    if (typeRow) typeRow.innerHTML = types.map(c => pillHtml(c, cats[c] || 0, activeFilter === c)).join('');
+    document.getElementById('cat-row-types').innerHTML = types.map(c => pillHtml(c, cats[c] || 0, activeFilter === c)).join('');
+    document.getElementById('more-types').hidden = !types.length;
+
+    // Redraw the week panel too, so a page served while the store was
+    // unreachable still shows what changed once the data arrives.
+    const weekAll = allDocs.filter(d => inWeek(d, win));
+    const weekHigh = weekAll.filter(d => d.signal_tier === 'high');
+    const latestHigh = allDocs.filter(d => d.signal_tier === 'high').sort((a, b) => String(b.publication_date).localeCompare(String(a.publication_date)))[0] || null;
+    document.getElementById('this-week').innerHTML = renderWeek(data, win, weekHigh, weekAll, latestHigh);
 
     setFilter(activeFilter);
   } catch (err) {

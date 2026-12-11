@@ -4,6 +4,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { renderPage } from '../api/dashboard.js';
 import { classify, correctStored } from '../api/_classify.js';
 
@@ -127,4 +128,24 @@ test('the notice of intent label and filter are rendered', () => {
   assert.ok(html.includes('<div class="doc-type-badge badge-Intent" aria-hidden="true">Notice of Intent</div>'));
   assert.ok(html.includes('Notice of Intent (1)'));
   assert.match(html, /id="stat-temp">1</); // orders and quotas only
+});
+
+// A publication date is a calendar day, not a moment. Run in its own process
+// so the timezone is set before any date is formatted.
+test('publication dates do not shift for readers in Hawaii', () => {
+  const script = `
+    const { renderPage } = await import(${JSON.stringify(new URL('../api/dashboard.js', import.meta.url).href)});
+    const html = renderPage({ source_health: {}, categories: {}, high_signal_count: 1, documents: [
+      { title: 'T', category: 'Notice of Intent', signal_tier: 'high', publication_date: '2026-10-14', citation: '91 FR 65370' },
+    ] });
+    const browser = html.match(/function formatDate\\(d\\) \\{[\\s\\S]*?\\n\\}/)[0];
+    console.log(JSON.stringify({
+      offset: new Date('2026-10-14').getTimezoneOffset(),
+      server: html.match(/91 FR 65370 &nbsp;&middot;&nbsp; ([^<]*)</)[1],
+      browser: new Function(browser + '; return formatDate("2026-10-14");')(),
+    }));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...process.env, TZ: 'Pacific/Honolulu' }, encoding: 'utf8',
+  });
+  assert.deepEqual(JSON.parse(out), { offset: 600, server: 'Oct 14, 2026', browser: 'Oct 14, 2026' });
 });

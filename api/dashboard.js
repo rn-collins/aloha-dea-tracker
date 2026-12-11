@@ -282,7 +282,8 @@ function badgeClass(cat) {
 }
 
 function formatDate(d) {
-  return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  // UTC, like the server: a publication date must not shift with the reader's timezone
+  return new Date(d).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 function escHtml(value) {

@@ -7,6 +7,7 @@ const redis = new Redis({
 });
 
 const FR_BASE = 'https://www.federalregister.gov/api/v1/documents.json';
+
 async function fetchDEADocs() {
   const since = new Date();
   since.setDate(since.getDate() - 180);

@@ -4,6 +4,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { renderPage } from '../api/dashboard.js';
 import { classify, correctStored } from '../api/_classify.js';
 
@@ -160,15 +161,6 @@ test('masthead, 7-day bars and status line', () => {
   assert.ok(fresh.includes('<li class="fresh">'));
 });
 
-test('a notice of intent is not labelled a temporary order', () => {
-  const intent = { type: 'Proposed Rule', title: 'Schedules of Controlled Substances: Temporary Placement of MGM-15 and MGM-16 in Schedule I', abstract: 'The Drug Enforcement Administration (DEA) is issuing this notice of intent to publish a temporary order to schedule two substances.' };
-  assert.deepEqual(classify(intent), { category: 'Notice of Intent', signal_tier: 'high' });
-  const order = { type: 'Rule', title: 'Schedules of Controlled Substances: Temporary Placement of O-Desmethyltramadol in Schedule I', abstract: 'The Drug Enforcement Administration issues this temporary order to schedule O-desmethyltramadol.' };
-  assert.equal(classify(order).category, 'Temporary Order');
-  assert.equal(correctStored({ ...intent, category: 'Temporary Order', signal_tier: 'high' }).category, 'Notice of Intent');
-  assert.equal(correctStored({ ...order, category: 'Temporary Order' }).category, 'Temporary Order');
-});
-
 test('filters are plain links and ?type= works without JavaScript', () => {
   const html = renderPage(register(), Date.now(), { type: 'All' });
   assert.ok(html.includes('<a class="cat-pill active" data-cat="All" href="/?type=All" aria-current="true">All (3)</a>'));
@@ -246,4 +238,59 @@ test('the link card is set for both tag families and matches the file', async ()
 test('a schedule and its numeral stay on one line in titles', () => {
   const html = renderPage(register({ documents: [doc({ title: 'Schedules of Controlled Substances: Placement of Oveporexton in Schedule IV' })] }));
   assert.ok(html.includes('Placement of Oveporexton in Schedule IV'));
+});
+
+const intent = {
+  type: 'Proposed Rule',
+  title: 'Schedules of Controlled Substances: Temporary Placement of MGM-15 and MGM-16 in Schedule I',
+  abstract: 'The Drug Enforcement Administration (DEA) is issuing this notice of intent to publish a temporary order to schedule two substances.',
+};
+
+test('a notice of intent is not classified as a temporary order', () => {
+  assert.deepEqual(classify(intent), { category: 'Notice of Intent', signal_tier: 'high' });
+  const order = { ...intent, type: 'Rule', abstract: 'The Administrator is issuing this temporary order to schedule two substances.' };
+  assert.deepEqual(classify(order), { category: 'Temporary Order', signal_tier: 'high' });
+});
+
+test('stored records are corrected on read, and only those', () => {
+  const stored = { ...intent, category: 'Temporary Order', signal_tier: 'high' };
+  assert.equal(correctStored(stored).category, 'Notice of Intent');
+  assert.equal(stored.category, 'Temporary Order');
+  const order = doc({ category: 'Temporary Order', title: 'Temporary Placement' });
+  assert.equal(correctStored(order), order);
+  const final = doc({ abstract: intent.abstract });
+  assert.equal(correctStored(final), final);
+});
+
+test('the notice of intent label and filter are rendered', () => {
+  const html = renderPage(register({
+    documents: [doc({ ...intent, category: 'Notice of Intent' }), doc({ category: 'Temporary Order', title: 'Temporary Placement' })],
+    categories: { 'Notice of Intent': 1, 'Temporary Order': 1 },
+    total_documents: 2,
+  }));
+  assert.match(html, /class="doc-type-badge badge-Intent"[^>]*>Notice of Intent</);
+  assert.ok(html.includes('Notice of Intent (1)'));
+  assert.match(html, /id="stat-temp">2</); // the tile says how many are notices
+  assert.ok(html.includes('last 180 days, incl. 1 notices of intent'));
+});
+
+// A publication date is a calendar day, not a moment. Run in its own process
+// so the timezone is set before any date is formatted.
+test('publication dates do not shift for readers in Hawaii', () => {
+  const script = `
+    const { renderPage } = await import(${JSON.stringify(new URL('../api/dashboard.js', import.meta.url).href)});
+    const html = renderPage({ source_health: {}, categories: {}, high_signal_count: 1, documents: [
+      { title: 'T', category: 'Notice of Intent', signal_tier: 'high', publication_date: '2026-10-14', citation: '91 FR 65370' },
+    ] });
+    const opts = "{ month: 'short', day: 'numeric', year: 'numeric' }";
+    const browser = html.split('<script>').pop().match(/function fmtDay\\(d, opts\\) \\{[\\s\\S]*?\\n\\}/)[0];
+    console.log(JSON.stringify({
+      offset: new Date('2026-10-14').getTimezoneOffset(),
+      server: html.match(/91 FR 65370 &middot; ([^<]*)</)[1],
+      browser: new Function(browser + '; return fmtDay("2026-10-14", ' + opts + ');')(),
+    }));`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...process.env, TZ: 'Pacific/Honolulu' }, encoding: 'utf8',
+  });
+  assert.deepEqual(JSON.parse(out), { offset: 600, server: 'Oct 14, 2026', browser: 'Oct 14, 2026' });
 });

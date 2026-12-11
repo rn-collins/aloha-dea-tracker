@@ -134,3 +134,12 @@ test('the 1970 archive scan is credited and described', () => {
   assert.ok(html.includes('public domain (17 U.S.C. &sect;&nbsp;105)'));
   assert.ok(html.includes('id="q"'));
 });
+
+test('the page ends with the Liked this? pitch linking to Selected Work', () => {
+  const html = renderPage(register());
+  assert.ok(html.includes('Liked this tracker?'));
+  assert.ok(html.includes('neuroscientist and law student'));
+  assert.ok(html.includes('class="pitch-link" href="https://rn-selected-work.vercel.app/"'));
+  assert.ok(!/creator-analyst/i.test(html));
+  assert.ok(html.includes('https://github.com/rn-collins/aloha-dea-tracker'));
+});

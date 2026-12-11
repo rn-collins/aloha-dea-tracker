@@ -388,6 +388,14 @@ export function renderPage(reg, now = Date.now()) {
   .no-results, .loading { padding: 40px 0; color: var(--muted); font-size: 17px; }
   .disclaimer { font-size: 15px; color: var(--muted); line-height: 1.65; margin-bottom: 40px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); max-width: 80ch; }
 
+  /* Pitch */
+  .pitch { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--mint); border-radius: 6px; padding: 32px 32px 34px; margin-bottom: 48px; max-width: 820px; }
+  .pitch h2 { font-family: var(--display); font-weight: 800; font-size: clamp(40px, 5vw, 64px); line-height: .95; text-transform: uppercase; color: var(--mint); margin-bottom: 18px; }
+  .pitch p { font-size: 18px; line-height: 1.6; margin-bottom: 12px; max-width: 62ch; }
+  .pitch p + p { color: var(--muted); }
+  .pitch-link { display: inline-flex; align-items: center; min-height: 48px; margin-top: 10px; padding: 12px 20px; background: var(--mint); color: var(--night); font-family: var(--mono); font-size: 15px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; text-decoration: none; border-radius: 4px; }
+  .pitch-link:hover { background: #8FF0C9; }
+
   /* Footer */
   .site-footer { border-top: 1px solid var(--line); padding: 28px 0 48px; display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap; }
   .footer-name { font-family: var(--display); font-size: 28px; font-weight: 800; text-transform: uppercase; line-height: 1; }
@@ -411,6 +419,7 @@ export function renderPage(reg, now = Date.now()) {
     .footer-contact { text-align: left; }
     .register-head h2 { font-size: 36px; }
     .scan-frame { transform: none; }
+    .pitch { padding: 24px 20px 26px; } .pitch p { font-size: 17px; }
   }
 </style>
 </head>
@@ -504,6 +513,13 @@ export function renderPage(reg, now = Date.now()) {
     <div class="disclaimer" role="note">
       The default High-signal view puts final rules, proposed scheduling rules, temporary orders and quota actions first. Registrations and general notices stay available as reference types. Counts cover the same 180-day DEA document set and add up to All. Source data comes directly from the Federal Register API (federalregister.gov), checked every Monday at 09:00 UTC. This tool finds documents for information only. It is not legal advice and not a complete legal or regulatory review. Consult a licensed attorney about specific regulatory questions.
     </div>
+    <section class="pitch" aria-labelledby="pitch-title">
+      <h2 id="pitch-title">Liked this tracker?</h2>
+      <p>RN Collins built it. She is a neuroscientist and law student who turns dense federal rules into something you can check in a minute.</p>
+      <p>She makes explainers, guides, interactive tools and small apps, like this one, which reads every DEA notice in the Federal Register so you don't have to.</p>
+      <p>Newsrooms, compliance and policy teams, research groups and businesses in cannabis, psychedelics or pharmacy: if you need a tracker, a briefing tool or a plain-English guide of your own, she can build it.</p>
+      <a class="pitch-link" href="https://rn-selected-work.vercel.app/">See what RN Collins makes</a>
+    </section>
   </main>
 
   <footer class="site-footer">

@@ -119,16 +119,16 @@ export function renderPage(reg) {
 <meta property="og:url" content="https://aloha-dea-tracker.vercel.app/">
 <meta property="og:title" content="DEA Scheduling Monitor by RN Collins">
 <meta property="og:description" content="Automated primary-source intelligence: DEA Federal Register publications on controlled substance scheduling, quotas, and temporary orders.">
-<meta property="og:image" content="https://aloha-dea-tracker.vercel.app/og-image.png">
+<meta property="og:image" content="https://aloha-dea-tracker.vercel.app/og-card.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="DEA Scheduling Monitor by RN Collins. DEA Federal Register publications swept weekly from the primary source.">
+<meta property="og:image:alt" content="DEA Scheduling Monitor by RN Collins. Automated system tracking DEA Federal Register publications for controlled substance scheduling actions.">
 <meta property="og:site_name" content="RN Collins">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://aloha-dea-tracker.vercel.app/og-image.png">
-<meta name="twitter:image:alt" content="DEA Scheduling Monitor by RN Collins.">
+<meta name="twitter:image" content="https://aloha-dea-tracker.vercel.app/og-card.png">
+<meta name="twitter:image:alt" content="DEA Scheduling Monitor by RN Collins. Automated system tracking DEA Federal Register publications for controlled substance scheduling actions.">
 <meta name="twitter:title" content="DEA Scheduling Monitor by RN Collins">
 <meta name="twitter:description" content="Automated primary-source intelligence: DEA Federal Register publications on controlled substance scheduling, quotas, and temporary orders.">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Syne:wght@500;700&family=Manrope:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">

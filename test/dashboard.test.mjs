@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderPage } from '../api/dashboard.js';
+import { classify, correctStored } from '../api/_classify.js';
 
 const doc = (over = {}) => ({
   title: 'Schedules of Controlled Substances',
@@ -93,4 +94,37 @@ test('an unreadable store degrades to the loading state instead of a blank page'
   assert.ok(html.includes('Fetching DEA Federal Register data'));
   assert.ok(html.includes('Source health is loading'));
   assert.match(html, /id="stat-relevant">&mdash;</);
+});
+
+const intent = {
+  type: 'Proposed Rule',
+  title: 'Schedules of Controlled Substances: Temporary Placement of MGM-15 and MGM-16 in Schedule I',
+  abstract: 'The Drug Enforcement Administration (DEA) is issuing this notice of intent to publish a temporary order to schedule two substances.',
+};
+
+test('a notice of intent is not classified as a temporary order', () => {
+  assert.deepEqual(classify(intent), { category: 'Notice of Intent', signal_tier: 'high' });
+  const order = { ...intent, type: 'Rule', abstract: 'The Administrator is issuing this temporary order to schedule two substances.' };
+  assert.deepEqual(classify(order), { category: 'Temporary Order', signal_tier: 'high' });
+});
+
+test('stored records are corrected on read, and only those', () => {
+  const stored = { ...intent, category: 'Temporary Order', signal_tier: 'high' };
+  assert.equal(correctStored(stored).category, 'Notice of Intent');
+  assert.equal(stored.category, 'Temporary Order');
+  const order = doc({ category: 'Temporary Order', title: 'Temporary Placement' });
+  assert.equal(correctStored(order), order);
+  const final = doc({ abstract: intent.abstract });
+  assert.equal(correctStored(final), final);
+});
+
+test('the notice of intent label and filter are rendered', () => {
+  const html = renderPage(register({
+    documents: [doc({ ...intent, category: 'Notice of Intent' }), doc({ category: 'Temporary Order', title: 'Temporary Placement' })],
+    categories: { 'Notice of Intent': 1, 'Temporary Order': 1 },
+    total_documents: 2,
+  }));
+  assert.ok(html.includes('<div class="doc-type-badge badge-Intent" aria-hidden="true">Notice of Intent</div>'));
+  assert.ok(html.includes('Notice of Intent (1)'));
+  assert.match(html, /id="stat-temp">1</); // orders and quotas only
 });

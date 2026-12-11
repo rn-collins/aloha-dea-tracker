@@ -31,6 +31,7 @@ function badgeClassOf(cat) {
   return ({
     'Final Rule': 'badge-Rule',
     'Proposed Rule': 'badge-Proposed',
+    'Notice of Intent': 'badge-Intent',
     'APQ / Quota': 'badge-APQ',
     'Temporary Order': 'badge-Temp',
     'Registration': 'badge-Registration',
@@ -62,17 +63,50 @@ function inWeek(doc, win) {
 }
 
 function docCardsHtml(docs) {
-  return docs.map((doc) => '\n    <a class="doc-card" id="fr-' + esc(doc.document_number) + '" href="' + safeHref(doc.url) + '" target="_blank" rel="noopener noreferrer" role="listitem" aria-label="' + esc(doc.category) + ': ' + esc(doc.title) + ' (opens the Federal Register)">'
-    + '<span class="doc-type-badge ' + badgeClassOf(doc.category) + '" aria-hidden="true">' + esc(doc.category) + '</span>'
-    + '<span class="doc-body">'
-    + '<span class="doc-title-text">' + esc(doc.title) + '</span>'
-    + '<span class="doc-meta">' + esc(doc.citation) + ' &middot; ' + fmtDay(doc.publication_date, { month: 'short', day: 'numeric', year: 'numeric' }) + '</span>'
-    + (doc.abstract ? '<span class="doc-abstract">' + esc(doc.abstract) + (doc.abstract.length >= 300 ? '&hellip;' : '') + '</span>' : '')
-    + '</span></a>').join('');
+  // "Schedules of Controlled Substances:" opens most scheduling titles; it
+  // becomes a small kicker so the substance leads.
+  const split = (t) => {
+    const m = /^(Schedules? of Controlled Substances?):\s*/i.exec(String(t || ''));
+    return m ? [m[1], String(t).slice(m[0].length)] : ['', String(t || '')];
+  };
+  const arrow = '<svg class="arr" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9 9 3M4 3h5v5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
+  return docs.map((doc) => {
+    const [kicker, title] = split(doc.title);
+    const day = fmtDay(doc.publication_date, { month: 'short', day: 'numeric', year: 'numeric' });
+    const id = esc(doc.document_number);
+    return '\n    <div class="doc-card" id="fr-' + id + '" role="listitem">'
+    + '<span class="doc-type-badge ' + badgeClassOf(doc.category) + '">' + esc(doc.category) + '</span>'
+    + '<div class="doc-body">'
+    + (kicker ? '<span class="doc-kicker">' + esc(kicker) + '</span>' : '')
+    + '<a class="doc-link" href="' + safeHref(doc.url) + '" target="_blank" rel="noopener noreferrer"><span class="doc-title-text">' + esc(title) + '</span><span class="sr-only"> (opens the Federal Register)</span></a>'
+    + '<span class="doc-meta">' + esc(doc.citation) + ' &middot; ' + day + '</span>'
+    + (doc.abstract ? '<p class="doc-abstract" id="ab-' + id + '">' + esc(doc.abstract) + (doc.abstract.length >= 300 ? '&hellip;' : '') + '</p><button type="button" class="ab-more" aria-expanded="false" aria-controls="ab-' + id + '">Show more</button>' : '')
+    + '</div>'
+    + '<div class="doc-side" aria-hidden="true"><span class="side-cite">' + esc(doc.citation) + '</span><span class="side-date">' + day + '</span><span class="side-open">Open in FR ' + arrow + '</span></div>'
+    + '</div>';
+  }).join('');
 }
 
 function pillHtml(cat, count, active) {
-  return '<button type="button" class="cat-pill ' + (active ? 'active' : 'inactive') + '" data-cat="' + esc(cat) + '" aria-pressed="' + active + '">' + esc(cat) + ' (' + count + ')</button>';
+  const href = cat === 'High-signal' ? '/' : '/?type=' + encodeURIComponent(cat);
+  return '<a class="cat-pill ' + (active ? 'active' : 'inactive') + '" data-cat="' + esc(cat) + '" href="' + esc(href) + '"' + (active ? ' aria-current="true"' : '') + '>' + esc(cat) + ' (' + count + ')</a>';
+}
+
+// One filter for the server (no-JS ?type= links) and the browser.
+function filterDocs(docs, cat, query, win) {
+  let out = cat === 'All' ? docs
+    : cat === 'High-signal' ? docs.filter((d) => d.signal_tier === 'high')
+    : cat === 'This week' ? docs.filter((d) => inWeek(d, win))
+    : docs.filter((d) => d.category === cat);
+  const terms = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length) {
+    out = out.filter((d) => {
+      const hay = [d.title, d.abstract, d.citation, d.document_number, d.category].join(' ').toLowerCase();
+      // Kratom compounds are named by their alkaloids in the Federal Register.
+      return terms.every((t) => hay.includes(t) || (t === 'kratom' && hay.includes('mitragyn')));
+    });
+  }
+  return out;
 }
 
 // "Checked Mon, Dec 7, 09:00 UTC · next check Mon, Dec 14". The cron runs
@@ -97,17 +131,17 @@ function checkLine(lastSweep, now) {
 // ---------------------------------------------------------------------------
 
 const PRIMARY = ['This week', 'High-signal', 'All'];
-const TYPE_ORDER = ['Final Rule', 'Proposed Rule', 'Temporary Order', 'APQ / Quota', 'Registration', 'General Notice'];
+const TYPE_ORDER = ['Final Rule', 'Proposed Rule', 'Notice of Intent', 'Temporary Order', 'APQ / Quota', 'Registration', 'General Notice'];
 
 function typeList(categories) {
   const available = Object.keys(categories || {});
   return [...TYPE_ORDER.filter((c) => available.includes(c)), ...available.filter((c) => !TYPE_ORDER.includes(c)).sort()];
 }
 
-function renderPills(reg, weekCount) {
+function renderPills(reg, weekCount, activeCat) {
   const counts = { 'This week': weekCount, 'High-signal': reg.high_signal_count, 'All': reg.total_documents };
-  const primary = PRIMARY.map((c) => pillHtml(c, counts[c], c === 'High-signal')).join('');
-  const types = typeList(reg.categories).map((c) => pillHtml(c, reg.categories[c] || 0, false)).join('');
+  const primary = PRIMARY.map((c) => pillHtml(c, counts[c], c === activeCat)).join('');
+  const types = typeList(reg.categories).map((c) => pillHtml(c, reg.categories[c] || 0, c === activeCat)).join('');
   return { primary, types };
 }
 
@@ -144,8 +178,9 @@ function renderWeek(reg, win, weekHigh, weekAll, latestHigh) {
   for (let i = 1; i <= 7; i++) days.push(new Date(Date.parse(win.from + 'T00:00:00Z') + i * 864e5).toISOString().slice(0, 10));
   const perDay = days.map((d) => weekAll.filter((x) => x.publication_date === d).length);
   const max = Math.max(1, ...perDay);
-  const pts = perDay.map((v, i) => (2 + i * 116 / 6).toFixed(1) + ',' + (26 - v / max * 22).toFixed(1)).join(' ');
-  const spark = '<svg class="spark" width="120" height="28" viewBox="0 0 120 28" role="img" aria-label="DEA documents per day, ' + days.map((d, i) => fmtDay(d + 'T12:00:00Z', { month: 'short', day: 'numeric' }) + ': ' + perDay[i]).join(', ') + '"><polyline points="' + pts + '" fill="none" stroke="#6EE7B7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+  const spark = '<div class="bars" role="img" aria-label="DEA documents published per day, ' + days.map((d, i) => fmtDay(d + 'T12:00:00Z', { weekday: 'short', month: 'short', day: 'numeric' }) + ': ' + perDay[i]).join(', ') + '">'
+    + perDay.map((v, i) => '<span class="bar' + (v === max && v > 0 ? ' peak' : '') + '"><b>' + (v || '') + '</b><i style="height:' + (v ? Math.max(12, Math.round(v / max * 100)) : 4) + '%"></i><em>' + fmtDay(days[i] + 'T12:00:00Z', { weekday: 'narrow' }) + '</em></span>').join('')
+    + '</div>';
   const item = (d) => `<li><a href="#fr-${esc(d.document_number)}"><span class="doc-type-badge ${badgeClassOf(d.category)}">${esc(d.category)}</span><span class="week-title">${esc(d.title)}</span><span class="week-meta">${esc(d.citation)} &middot; ${fmtDay(d.publication_date, { weekday: 'short', month: 'short', day: 'numeric' })}</span></a></li>`;
 
   if (weekHigh.length) {
@@ -167,7 +202,7 @@ const HEALTH_TITLE = {
 // Split from the handler so the whole page can be rendered (and asserted)
 // from a fixture, with no Redis and no network. `reg` is a loadRegister()
 // payload, or null when the store could not be read.
-export function renderPage(reg, now = Date.now()) {
+export function renderPage(reg, now = Date.now(), view = {}) {
   const health = reg?.source_health || {};
   const state = reg ? (health.stale ? 'stale' : (health.status || 'unknown')) : '';
   const healthTitle = reg ? (HEALTH_TITLE[state] || 'Source health unavailable') : 'Source health is loading';
@@ -186,7 +221,8 @@ export function renderPage(reg, now = Date.now()) {
   const statRelevant = reg ? reg.high_signal_count : '&mdash;';
   const statRules = reg ? (cats['Final Rule'] || 0) : '&mdash;';
   const statProposed = reg ? (cats['Proposed Rule'] || 0) : '&mdash;';
-  const statTemp = reg ? ((cats['Temporary Order'] || 0) + (cats['APQ / Quota'] || 0)) : '&mdash;';
+  const statTemp = reg ? ((cats['Temporary Order'] || 0) + (cats['Notice of Intent'] || 0) + (cats['APQ / Quota'] || 0)) : '&mdash;';
+  const statTempSub = reg ? `incl. ${cats['Notice of Intent'] || 0} notices of intent` : 'operational actions';
 
   const docs = reg?.documents || [];
   const highDocs = docs.filter((d) => d.signal_tier === 'high');
@@ -195,12 +231,19 @@ export function renderPage(reg, now = Date.now()) {
   const weekHigh = weekAll.filter((d) => d.signal_tier === 'high');
   const latestHigh = [...highDocs].sort((a, b) => String(b.publication_date).localeCompare(String(a.publication_date)))[0] || null;
 
-  const sectionLabel = reg ? `High-signal (${highDocs.length})` : 'Recent Documents';
+  // ?type= and ?q= work without JavaScript: the server applies the same filter.
+  const known = ['This week', 'High-signal', 'All', ...typeList(cats)];
+  const activeCat = known.includes(view.type) ? view.type : 'High-signal';
+  const q = String(view.q || '').slice(0, 80);
+  const shown = filterDocs(docs, activeCat, q, win);
+  const sectionLabel = !reg ? 'Recent Documents'
+    : q ? `${esc(activeCat)} matching "${esc(q)}" (${shown.length})`
+    : activeCat === 'All' ? `All DEA documents (${shown.length})` : `${esc(activeCat)} (${shown.length})`;
   const docListHtml = !reg
     ? '<div class="loading">Fetching DEA Federal Register data...</div>'
-    : highDocs.length ? docCardsHtml(highDocs)
+    : shown.length ? docCardsHtml(shown)
     : '<div class="no-results">No documents match this filter.</div>';
-  const pills = reg ? renderPills(reg, weekAll.length) : { primary: '', types: '' };
+  const pills = reg ? renderPills(reg, weekAll.length, activeCat) : { primary: '', types: '' };
   const tapeHtml = renderTape(highDocs.slice(0, 12), now);
   const weekHtml = renderWeek(reg, win, weekHigh, weekAll, latestHigh);
 
@@ -307,8 +350,13 @@ export function renderPage(reg, now = Date.now()) {
   .tape-run li.fresh .tape-cite, .tape-run li.fresh .tape-title { color: var(--amber); }
   .tape-cat.badge-APQ { background: #1C3A33; color: #E8F5EE; }
   .tape-cat.badge-Rule { background: #173A2C; color: #E8F5EE; }
-  .week-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .spark { flex-shrink: 0; }
+  .week-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .bars { display: flex; gap: 6px; height: 64px; align-items: flex-end; }
+  .bar { display: grid; grid-template-rows: 16px 1fr 16px; justify-items: center; width: 18px; height: 100%; }
+  .bar b { font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--muted); line-height: 16px; }
+  .bar i { align-self: end; width: 100%; background: #2C4A3E; border-radius: 2px 2px 0 0; display: block; }
+  .bar.peak i { background: var(--mint); } .bar.peak b { color: var(--mint); }
+  .bar em { font-family: var(--mono); font-style: normal; font-size: 12px; color: var(--muted); line-height: 16px; }
   .tape-toggle:hover { color: var(--text); }
 
   /* Hero */
@@ -382,7 +430,7 @@ export function renderPage(reg, now = Date.now()) {
   .register-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
   .register-head h2 { font-family: var(--display); font-weight: 800; font-size: 44px; line-height: 1; text-transform: uppercase; }
   .register-head p { font-size: 16px; color: var(--muted); }
-  .filters { margin-bottom: 24px; }
+  .filters { position: sticky; top: 0; z-index: 5; margin: 0 -12px 20px; padding: 10px 12px; background: rgba(14,21,18,.94); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
   .cat-row { display: flex; flex-wrap: wrap; gap: 8px; }
   .cat-pill { font-family: var(--mono); font-size: 14px; padding: 9px 14px; min-height: 44px; border-radius: 4px; border: 1px solid var(--line); cursor: pointer; background: var(--panel); color: var(--text); }
   .cat-pill.active { background: var(--mint); color: var(--night); border-color: var(--mint); font-weight: 500; }
@@ -392,9 +440,22 @@ export function renderPage(reg, now = Date.now()) {
   .more-types[open] summary { margin-bottom: 8px; }
   .section-label { font-family: var(--mono); font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
   .doc-list { display: flex; flex-direction: column; border-top: 1px solid var(--line); margin-bottom: 40px; }
-  .doc-card { opacity: 1; display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 20px; align-items: start; padding: 20px 4px; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; scroll-margin-top: 24px; }
-  .doc-card:hover { background: rgba(110,231,183,.05); }
-  .doc-card:hover .doc-title-text { color: var(--mint); }
+  .doc-card { position: relative; opacity: 1; display: grid; grid-template-columns: 96px minmax(0, 1fr) 168px; gap: 24px; align-items: start; padding: 22px 12px; border-bottom: 1px solid var(--line); color: inherit; scroll-margin-top: 96px; transition: translate .15s ease, box-shadow .15s ease, background .15s ease; }
+  .doc-card:hover { background: rgba(110,231,183,.05); translate: 0 -2px; box-shadow: inset 3px 0 0 var(--amber), 0 12px 24px -16px rgba(0,0,0,.8); }
+  .doc-card:active { translate: 0 0; background: rgba(245,184,65,.07); box-shadow: inset 3px 0 0 var(--amber); }
+  .doc-card:hover .doc-title-text, .doc-card:focus-within .doc-title-text { color: var(--mint); }
+  .doc-card:focus-within { box-shadow: inset 3px 0 0 var(--amber); }
+  .doc-link { color: inherit; text-decoration: none; }
+  .doc-link::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+  .doc-link:focus-visible { outline: none; } .doc-card:has(.doc-link:focus-visible) { outline: 3px solid var(--amber); outline-offset: -3px; }
+  .doc-card .doc-type-badge { white-space: normal; line-height: 1.3; max-width: 96px; }
+  .doc-kicker { font-family: var(--mono); font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .doc-side { display: grid; gap: 4px; justify-items: end; text-align: right; font-family: var(--mono); font-size: 14px; color: var(--muted); padding-top: 2px; }
+  .side-cite { color: var(--text); } .side-open { color: var(--mint); display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; }
+  .doc-card .doc-meta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  .ab-more { display: none; position: relative; z-index: 2; justify-self: start; background: none; border: 0; color: var(--mint); font-family: var(--mono); font-size: 14px; padding: 10px 0; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .arr { flex-shrink: 0; }
+  .fineprint { font-size: 14px; color: var(--muted); line-height: 1.6; max-width: 90ch; margin: -16px 0 56px; }
   .doc-card:target { background: rgba(245,184,65,.08); box-shadow: inset 4px 0 0 var(--amber); }
   .doc-body { display: grid; gap: 6px; min-width: 0; }
   .doc-type-badge { font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; padding: 4px 8px; border-radius: 3px; justify-self: start; white-space: nowrap; margin-top: 3px; }
@@ -402,20 +463,22 @@ export function renderPage(reg, now = Date.now()) {
   .badge-Proposed { background: transparent; color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint); }
   .badge-APQ { background: #11313A; color: #7FD8E0; }
   .badge-Temp { background: #3A2C0E; color: var(--amber); }
+  .badge-Intent { background: transparent; color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
   .badge-Registration, .badge-Notice { background: #1F2A25; color: #C9D6CF; }
   .doc-title-text { font-size: 19px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
   .doc-meta { font-family: var(--mono); font-size: 14px; color: var(--muted); }
   .doc-abstract { font-size: 16px; color: var(--muted); line-height: 1.6; max-width: 72ch; }
   .no-results, .loading { padding: 40px 0; color: var(--muted); font-size: 17px; }
-  .disclaimer { font-size: 15px; color: var(--muted); line-height: 1.65; margin-bottom: 40px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); max-width: 80ch; }
+
 
   /* Pitch */
-  .pitch { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--mint); border-radius: 6px; padding: 32px 32px 34px; margin-bottom: 48px; max-width: 820px; }
-  .pitch h2 { font-family: var(--display); font-weight: 800; font-size: clamp(40px, 5vw, 64px); line-height: .95; text-transform: uppercase; color: var(--mint); margin-bottom: 18px; }
-  .pitch p { font-size: 18px; line-height: 1.6; margin-bottom: 12px; max-width: 62ch; }
+  .pitch { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: end; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--mint); border-radius: 6px; padding: 36px 40px 40px; margin-bottom: 48px; }
+  .pitch h2 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 4.4vw, 60px); line-height: .95; text-transform: uppercase; color: var(--mint); margin-bottom: 18px; max-width: 18ch; }
+  .pitch p { font-size: 18px; line-height: 1.6; margin-bottom: 12px; max-width: 64ch; }
   .pitch p + p { color: var(--muted); }
-  .pitch-link { display: inline-flex; align-items: center; min-height: 48px; margin-top: 10px; padding: 12px 20px; background: var(--mint); color: var(--night); font-family: var(--mono); font-size: 15px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; text-decoration: none; border-radius: 4px; }
-  .pitch-link:hover { background: #8FF0C9; }
+  .client-line { color: var(--text) !important; font-weight: 500; }
+  .pitch-link { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 14px 22px; background: var(--mint); color: var(--night); font-family: var(--mono); font-size: 15px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; text-decoration: none; border-radius: 4px; white-space: nowrap; transition: transform .15s ease, background .15s ease; }
+  .pitch-link:hover { background: #8FF0C9; transform: translateY(-2px); }
 
   /* Footer */
   .site-footer { border-top: 1px solid var(--line); padding: 28px 0 48px; display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap; }
@@ -425,9 +488,9 @@ export function renderPage(reg, now = Date.now()) {
   .footer-contact a { text-decoration: none; }
   .footer-contact a:hover { text-decoration: underline; }
 
-  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } .tape { overflow-x: auto; } .tape-toggle { display: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } .doc-card:hover, .doc-card:active { translate: none; } .pitch-link:hover { transform: none; } .tape { overflow-x: auto; } .tape-toggle { display: none; } }
   @media print { body { background: #fff; color: #000; } .ticker, .filters, .pulse { display: none; } .doc-card { break-inside: avoid; } a { color: #000; } }
-  @media (max-width: 900px) { .origin { grid-template-columns: 1fr; gap: 24px; } .hero { grid-template-columns: 1fr; gap: 28px; padding: 28px 0 32px; } }
+  @media (max-width: 900px) { .origin { grid-template-columns: 1fr; gap: 24px; } .origin-text { order: -1; } .doc-card { grid-template-columns: 96px minmax(0, 1fr); } .doc-side { display: none; } .doc-card .doc-meta { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); } .hero { grid-template-columns: 1fr; gap: 28px; padding: 28px 0 32px; } }
   @media (max-width: 480px) { .tl-long { display: none; } .tl-short { display: inline; } }
   @media (max-width: 640px) {
     .page { padding: 0 18px; }
@@ -438,12 +501,18 @@ export function renderPage(reg, now = Date.now()) {
     .for-line { font-size: 17px; margin-top: 16px; } .site-name { margin-bottom: 12px; font-size: 13px; }
     .week { padding: 20px 18px; }
     .stat-value { font-size: 48px; } .stat-card { padding: 16px; }
-    .doc-card { grid-template-columns: 1fr; gap: 8px; }
+    .doc-card { grid-template-columns: 1fr; gap: 8px; padding: 18px 4px; }
+    .doc-side { display: none; }
+    .doc-card .doc-meta { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); }
+    .js .doc-abstract { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    .js .doc-card.open .doc-abstract { display: block; -webkit-line-clamp: unset; }
+    .js .ab-more { display: inline-block; }
+    .pitch { grid-template-columns: 1fr; gap: 20px; padding: 26px 20px 28px; } .pitch p { font-size: 17px; }
+    .filters { margin: 0 -18px 16px; padding: 8px 18px; }
     .health-banner { flex-direction: column; align-items: flex-start; gap: 6px; }
     .footer-contact { text-align: left; }
     .register-head h2 { font-size: 36px; }
     .scan-frame { transform: none; }
-    .pitch { padding: 24px 20px 26px; } .pitch p { font-size: 17px; }
   }
 </style>
 </head>
@@ -490,7 +559,7 @@ export function renderPage(reg, now = Date.now()) {
         <div class="stat-card">
           <div class="stat-label">Quotas + temporary</div>
           <div class="stat-value" id="stat-temp">${statTemp}</div>
-          <div class="stat-sub">operational actions</div>
+          <div class="stat-sub" id="stat-temp-sub">${statTempSub}</div>
         </div>
       </div>
       </div>
@@ -524,27 +593,29 @@ export function renderPage(reg, now = Date.now()) {
       </div>
       <div class="search" id="search-wrap" hidden>
         <label for="q">Search the register</label>
-        <input type="search" id="q" name="q" autocomplete="off" spellcheck="false" placeholder="Try kratom, telemedicine or 91 FR 77660">
+        <input type="search" id="q" name="q" value="${esc(q)}" autocomplete="off" spellcheck="false" placeholder="Try kratom, telemedicine or 91 FR 77660">
       </div>
       <nav class="filters" aria-label="Filter by document type">
         <div class="cat-row" id="cat-row">${pills.primary}</div>
-        <details class="more-types" id="more-types"${pills.types ? '' : ' hidden'}><summary>More types</summary><div class="cat-row" id="cat-row-types">${pills.types}</div></details>
+        <details class="more-types" id="more-types"${pills.types ? '' : ' hidden'}${typeList(cats).includes(activeCat) ? ' open' : ''}><summary>More types</summary><div class="cat-row" id="cat-row-types">${pills.types}</div></details>
       </nav>
 
       <div class="section-label" id="doc-section-label">${sectionLabel}</div>
       <p class="sr-only" id="result-count" aria-live="polite"></p>
       <div class="doc-list" id="doc-list" role="list" aria-label="Documents">${docListHtml}</div>
+      <p class="fineprint" role="note">The default High-signal view puts final rules, proposed scheduling rules, notices of intent, temporary orders and quota actions first. A notice of intent says DEA plans to issue a temporary order; the order itself is listed as a temporary order. Registrations and general notices stay available as reference types. Counts cover the same 180-day DEA document set and add up to All. Source data comes directly from the Federal Register API (federalregister.gov), checked every Monday at 09:00 UTC. This tool finds documents for information only. It is not legal advice and not a complete legal or regulatory review. Consult a licensed attorney about specific regulatory questions.</p>
     </section>
 
-    <div class="disclaimer" role="note">
-      The default High-signal view puts final rules, proposed scheduling rules, temporary orders and quota actions first. Registrations and general notices stay available as reference types. Counts cover the same 180-day DEA document set and add up to All. Source data comes directly from the Federal Register API (federalregister.gov), checked every Monday at 09:00 UTC. This tool finds documents for information only. It is not legal advice and not a complete legal or regulatory review. Consult a licensed attorney about specific regulatory questions.
-    </div>
     <section class="pitch" aria-labelledby="pitch-title">
-      <h2 id="pitch-title">Liked this tracker?</h2>
-      <p>RN Collins built it. She is a neuroscientist and law student who turns dense federal rules into something you can check in a minute.</p>
-      <p>She makes explainers, guides, interactive tools and small apps, like this one, which reads every DEA notice in the Federal Register so you don't have to.</p>
-      <p>Newsrooms, compliance and policy teams, research groups and businesses in cannabis, psychedelics or pharmacy: if you need a tracker, a briefing tool or a plain-English guide of your own, she can build it.</p>
-      <a class="pitch-link" href="https://rn-selected-work.vercel.app/">See what RN Collins makes</a>
+      <div class="pitch-copy">
+        <h2 id="pitch-title">Need one of these for your beat, your team or your filings?</h2>
+        <p>RN Collins, neuroscientist and law student, makes explainers, guides, interactive tools and small apps.</p>
+        <p>Newsrooms, compliance and policy teams, research groups and businesses in cannabis, psychedelics or pharmacy: if you need a tracker, a briefing tool or a plain-English guide of your own, she can build it.</p>
+        <p class="client-line">Everything here is made by me. I do the same for clients: strategy, content, operations. <a href="https://www.linkedin.com/in/rn-collins/" target="_blank" rel="noopener">DMs are open</a>.</p>
+      </div>
+      <div class="pitch-cta">
+        <a class="pitch-link" href="https://rn-selected-work.vercel.app/">See what RN builds <svg class="arr" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9 9 3M4 3h5v5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></a>
+      </div>
     </section>
   </main>
 
@@ -576,6 +647,7 @@ ${inWeek.toString()}
 ${docCardsHtml.toString()}
 ${pillHtml.toString()}
 ${checkLine.toString()}
+${filterDocs.toString()}
 ${renderWeek.toString()}
 ${renderTape.toString()}
 
@@ -606,20 +678,9 @@ function setFilter(cat) {
     const isActive = p.dataset.cat === cat;
     p.classList.toggle('active', isActive);
     p.classList.toggle('inactive', !isActive);
-    p.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    if (isActive) p.setAttribute('aria-current', 'true'); else p.removeAttribute('aria-current');
   });
-  let filtered = cat === 'All' ? allDocs
-    : cat === 'High-signal' ? allDocs.filter(d => d.signal_tier === 'high')
-    : cat === 'This week' ? allDocs.filter(d => inWeek(d, win))
-    : allDocs.filter(d => d.category === cat);
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (terms.length) {
-    filtered = filtered.filter(d => {
-      const hay = [d.title, d.abstract, d.citation, d.document_number, d.category].join(' ').toLowerCase();
-      // Kratom compounds are named by their alkaloids in the Federal Register.
-      return terms.every(t => hay.includes(t) || (t === 'kratom' && hay.includes('mitragyn')));
-    });
-  }
+  const filtered = filterDocs(allDocs, cat, query, win);
   renderDocs(filtered);
   if (query) {
     document.getElementById('doc-section-label').textContent = cat + ' matching "' + query + '" (' + filtered.length + ')';
@@ -648,9 +709,17 @@ function setFilter(cat) {
   });
 })();
 
+document.documentElement.classList.add('js');
 document.addEventListener('click', (e) => {
   const pill = e.target.closest('.cat-pill');
-  if (pill && allDocs.length) setFilter(pill.dataset.cat);
+  if (pill && allDocs.length && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); setFilter(pill.dataset.cat); return; }
+  const more = e.target.closest('.ab-more');
+  if (more) {
+    const card = more.closest('.doc-card');
+    const open = card.classList.toggle('open');
+    more.setAttribute('aria-expanded', open ? 'true' : 'false');
+    more.textContent = open ? 'Show less' : 'Show more';
+  }
 });
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -723,7 +792,8 @@ async function load() {
     document.getElementById('stat-relevant').textContent = data.high_signal_count;
     document.getElementById('stat-rules').textContent = (data.categories?.['Final Rule'] || 0);
     document.getElementById('stat-proposed').textContent = (data.categories?.['Proposed Rule'] || 0);
-    document.getElementById('stat-temp').textContent = (data.categories?.['Temporary Order'] || 0) + (data.categories?.['APQ / Quota'] || 0);
+    document.getElementById('stat-temp').textContent = (data.categories?.['Temporary Order'] || 0) + (data.categories?.['Notice of Intent'] || 0) + (data.categories?.['APQ / Quota'] || 0);
+    document.getElementById('stat-temp-sub').textContent = 'incl. ' + (data.categories?.['Notice of Intent'] || 0) + ' notices of intent';
     document.getElementById('last-updated').innerHTML = checkLine(data.last_sweep, Date.now());
 
     const cats = data.categories || {};
@@ -783,5 +853,7 @@ export default async function handler(req, res) {
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-  res.send(renderPage(reg));
+  const query = req.query || {};
+  const one = (v) => (Array.isArray(v) ? v[0] : v) || '';
+  res.send(renderPage(reg, Date.now(), { type: one(query.type), q: one(query.q) }));
 }

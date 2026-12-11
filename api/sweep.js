@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { classify } from './_classify.js';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -6,47 +7,6 @@ const redis = new Redis({
 });
 
 const FR_BASE = 'https://www.federalregister.gov/api/v1/documents.json';
-const HIGH_SIGNAL = new Set(['Final Rule', 'Proposed Rule', 'Temporary Order', 'APQ / Quota']);
-
-function textFor(doc) {
-  return `${doc.title || ''} ${doc.abstract || ''}`.toLowerCase();
-}
-
-function isRegistration(text) {
-  return /\b(application|notice)\b.*\b(registration|registrant)\b|\b(bulk manufacturer|manufacturer of controlled substances|importer of controlled substances|exporter of controlled substances)\b|\bregistration\b.*\b(application|action)\b/.test(text);
-}
-
-function isQuota(text) {
-  return /\b(aggregate production quota|assessment of annual needs|annual production quota|manufacturing quota|import quota|quota adjustment|quota for)\b/.test(text);
-}
-
-function isTemporaryAction(text) {
-  return /\btemporary (placement|scheduling|order|extension)\b|\btemporarily (place|placing|schedule|scheduling)\b/.test(text);
-}
-
-function hasSchedulingAction(text) {
-  const subject = /\b(schedule (i|ii|iii|iv|v)|controlled substance|list i chemicals?|list ii chemicals?|drug code|scheduling action|placement in schedule|remove from schedule|reschedule|deschedule)\b/.test(text);
-  const action = /\b(place|placing|placement|schedule|scheduling|control|controlled|remove|removal|reschedule|deschedule|designation|amend|amendment|order)\b/.test(text);
-  return subject && action;
-}
-
-function classify(doc) {
-  const text = textFor(doc);
-  let category = 'General Notice';
-
-  // Strong title/abstract patterns take precedence over Federal Register document type.
-  if (isRegistration(text)) category = 'Registration';
-  else if (isQuota(text)) category = 'APQ / Quota';
-  else if (isTemporaryAction(text)) category = 'Temporary Order';
-  else if (doc.type === 'Rule' && hasSchedulingAction(text)) category = 'Final Rule';
-  else if (doc.type === 'Proposed Rule' && hasSchedulingAction(text)) category = 'Proposed Rule';
-
-  return {
-    category,
-    signal_tier: HIGH_SIGNAL.has(category) ? 'high' : 'reference',
-  };
-}
-
 async function fetchDEADocs() {
   const since = new Date();
   since.setDate(since.getDate() - 180);

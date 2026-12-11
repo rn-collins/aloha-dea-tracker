@@ -11,6 +11,7 @@
 // cannot report different numbers.
 
 import { Redis } from '@upstash/redis';
+import { correctStored } from './_classify.js';
 
 // Built on first use, not on import. Importing this module — which the
 // dashboard's tests do, to render a fixture — should not construct a client or
@@ -47,7 +48,7 @@ export async function loadRegister() {
     redis.get('dea:last_error'),
   ]);
 
-  const docs = parseRedis(docsRaw) || [];
+  const docs = (parseRedis(docsRaw) || []).map(correctStored);
   const categories = {};
   const signalTiers = { high: 0, reference: 0 };
 

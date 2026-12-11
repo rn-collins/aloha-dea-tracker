@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderPage } from '../api/dashboard.js';
+import { classify, correctStored } from '../api/_classify.js';
 
 const doc = (over = {}) => ({
   title: 'Schedules of Controlled Substances',
@@ -135,23 +136,43 @@ test('the 1970 archive scan is credited and described', () => {
   assert.ok(html.includes('id="q"'));
 });
 
-test('the page ends with the Liked this? pitch linking to Selected Work', () => {
+test('the page ends with the pitch linking to Selected Work', () => {
   const html = renderPage(register());
-  assert.ok(html.includes('Liked this tracker?'));
-  assert.ok(html.includes('neuroscientist and law student'));
-  assert.ok(html.includes('class="pitch-link" href="https://rn-selected-work.vercel.app/"'));
+  assert.ok(html.includes('Need one of these for your beat, your team or your filings?'));
+  assert.ok(html.includes('RN Collins, neuroscientist and law student, makes'));
+  assert.ok(html.includes('Everything here is made by me. I do the same for clients: strategy, content, operations. <a href="https://www.linkedin.com/in/rn-collins/" target="_blank" rel="noopener">DMs are open</a>.'));
+  assert.ok(html.includes('class="pitch-link" href="https://rn-selected-work.vercel.app/">See what RN builds'));
   assert.ok(!/creator-analyst/i.test(html));
   assert.ok(html.includes('https://github.com/rn-collins/aloha-dea-tracker'));
 });
 
-test('masthead, sparkline and status line', () => {
+test('masthead, 7-day bars and status line', () => {
   const html = renderPage(register(), Date.parse('2026-08-19T00:00:00Z'));
   assert.ok(html.includes('Aloha DEA Tracker <a class="by"'));
   assert.ok(html.includes('<title>Aloha DEA Tracker: DEA Scheduling Monitor by RN Collins</title>'));
-  assert.match(html, /<svg class="spark"[^>]*aria-label="DEA documents per day, Aug 12: 3,/);
+  assert.match(html, /<div class="bars" role="img" aria-label="DEA documents published per day, Wed, Aug 12: 3,/);
+  assert.ok(html.includes('<span class="bar peak"><b>3</b>'));
   assert.ok(html.includes('<span class="st">Next: Mon Aug 24</span>'));
   // lead tape item is 7 days old: not fresh
   assert.ok(!html.includes('<li class="fresh">'));
   const fresh = renderPage(register(), Date.parse('2026-08-13T00:00:00Z'));
   assert.ok(fresh.includes('<li class="fresh">'));
+});
+
+test('a notice of intent is not labelled a temporary order', () => {
+  const intent = { type: 'Proposed Rule', title: 'Schedules of Controlled Substances: Temporary Placement of MGM-15 and MGM-16 in Schedule I', abstract: 'The Drug Enforcement Administration (DEA) is issuing this notice of intent to publish a temporary order to schedule two substances.' };
+  assert.deepEqual(classify(intent), { category: 'Notice of Intent', signal_tier: 'high' });
+  const order = { type: 'Rule', title: 'Schedules of Controlled Substances: Temporary Placement of O-Desmethyltramadol in Schedule I', abstract: 'The Drug Enforcement Administration issues this temporary order to schedule O-desmethyltramadol.' };
+  assert.equal(classify(order).category, 'Temporary Order');
+  assert.equal(correctStored({ ...intent, category: 'Temporary Order', signal_tier: 'high' }).category, 'Notice of Intent');
+  assert.equal(correctStored({ ...order, category: 'Temporary Order' }).category, 'Temporary Order');
+});
+
+test('filters are plain links and ?type= works without JavaScript', () => {
+  const html = renderPage(register(), Date.now(), { type: 'All' });
+  assert.ok(html.includes('<a class="cat-pill active" data-cat="All" href="/?type=All" aria-current="true">All (3)</a>'));
+  assert.match(html, /id="doc-section-label">All DEA documents \(3\)</);
+  assert.ok(html.includes('Exempt Chemical Preparations'));
+  const bogus = renderPage(register(), Date.now(), { type: '<x>' });
+  assert.match(bogus, /id="doc-section-label">High-signal \(2\)</);
 });

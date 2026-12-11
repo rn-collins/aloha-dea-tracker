@@ -62,6 +62,11 @@ function inWeek(doc, win) {
   return !!win && doc.publication_date > win.from && doc.publication_date <= win.to;
 }
 
+// A title never breaks between "Schedule" and its numeral.
+function titleText(v) {
+  return cleanText(v).replace(/\b(Schedules?) (?=[IV]+\b)/g, '$1\u00a0');
+}
+
 // Display only: the Federal Register's plain text keeps line-break spaces after
 // hyphens ("7- Hydroxymitragynine"). Suspended hyphens ("3- and 5-year") stay.
 function cleanText(v) {
@@ -122,7 +127,7 @@ function renderLatest(docs) {
   if (!rows.length) return '';
   return '<h2 class="latest-title">Last substances scheduled</h2><ol class="latest-list">' + rows.map((d) =>
     '<li><a href="#fr-' + esc(d.document_number) + '"><span class="latest-date">' + fmtDay(d.publication_date, { month: 'short', day: 'numeric' }) + '</span><span>'
-    + esc(cleanText(d.title).replace(/^Schedules? of Controlled Substances?:\s*/i, '')) + '</span></a></li>').join('') + '</ol>';
+    + esc(titleText(d.title).replace(/^Schedules? of Controlled Substances?:\s*/i, '')) + '</span></a></li>').join('') + '</ol>';
 }
 
 function docCardsHtml(docs) {
@@ -134,7 +139,7 @@ function docCardsHtml(docs) {
   };
   const arrow = '<svg class="arr" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9 9 3M4 3h5v5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
   return docs.map((doc) => {
-    const [kicker, title] = split(cleanText(doc.title));
+    const [kicker, title] = split(titleText(doc.title));
     const day = fmtDay(doc.publication_date, { month: 'short', day: 'numeric', year: 'numeric' });
     const id = esc(doc.document_number);
     return '\n    <div class="doc-card" id="fr-' + id + '" role="listitem">'
@@ -247,15 +252,15 @@ function renderWeek(reg, win, weekHigh, weekAll, latestHigh) {
     + perDay.map((v, i) => '<span class="bar' + (v === max && v > 0 ? ' peak' : '') + '"><b>' + (v || '') + '</b><i style="height:' + (v ? Math.max(12, Math.round(v / max * 100)) : 4) + '%"></i><em>' + fmtDay(days[i] + 'T12:00:00Z', { weekday: 'narrow' }) + '</em></span>').join('')
     + '</div>';
   const verdict = nothingScheduled(weekAll) ? '<p class="week-verdict">No substance was scheduled this week.</p>' : '';
-  const item = (d) => `<li><a href="#fr-${esc(d.document_number)}"><span class="doc-type-badge ${badgeClassOf(d.category)}">${esc(d.category)}</span><span class="week-title">${esc(cleanText(d.title))}</span><span class="week-meta">${esc(d.citation)} &middot; ${fmtDay(d.publication_date, { weekday: 'short', month: 'short', day: 'numeric' })}</span></a></li>`;
+  const item = (d) => `<li><a href="#fr-${esc(d.document_number)}"><span class="doc-type-badge ${badgeClassOf(d.category)}">${esc(d.category)}</span><span class="week-title">${esc(titleText(d.title))}</span><span class="week-meta">${esc(d.citation)} &middot; ${fmtDay(d.publication_date, { weekday: 'short', month: 'short', day: 'numeric' })}</span></a></li>`;
 
   if (weekHigh.length) {
     return `<div class="week-head"><p class="week-kicker">This week &middot; ${range}</p>${spark}</div>
-      <p class="week-count"><span class="week-num">${weekHigh.length}</span> new high-signal action${weekHigh.length === 1 ? '' : 's'}</p>${verdict}
+      <p class="week-count"><span class="week-num">${weekHigh.length}</span> <span>new high-signal action${weekHigh.length === 1 ? '' : 's'}</span></p>${verdict}
       <ol class="week-list">${weekHigh.map(item).join('')}</ol>${otherLine}`;
   }
   return `<div class="week-head"><p class="week-kicker">This week &middot; ${range}</p>${spark}</div>
-    <p class="week-count"><span class="week-num">0</span> new high-signal actions</p>${verdict}
+    <p class="week-count"><span class="week-num">0</span> <span>new high-signal actions</span></p>${verdict}
     ${latestHigh ? `<p class="week-other">Most recent high-signal action:</p><ol class="week-list">${item(latestHigh)}</ol>` : ''}${otherLine}`;
 }
 
@@ -272,7 +277,7 @@ export function renderPage(reg, now = Date.now(), view = {}) {
   const statRules = reg ? (cats['Final Rule'] || 0) : '&mdash;';
   const statProposed = reg ? (cats['Proposed Rule'] || 0) : '&mdash;';
   const statTemp = reg ? ((cats['Temporary Order'] || 0) + (cats['Notice of Intent'] || 0) + (cats['APQ / Quota'] || 0)) : '&mdash;';
-  const statTempSub = reg ? `incl. ${cats['Notice of Intent'] || 0} notices of intent` : 'operational actions';
+  const statTempSub = reg ? `last 180 days, incl. ${cats['Notice of Intent'] || 0} notices of intent` : 'last 180 days';
 
   const docs = reg?.documents || [];
   const highDocs = docs.filter((d) => d.signal_tier === 'high');
@@ -299,8 +304,8 @@ export function renderPage(reg, now = Date.now(), view = {}) {
 
   const desc = 'Weekly tracker of DEA Federal Register publications: scheduling actions, quota orders, temporary placements and proposed rules. Checked every Monday at 09:00 UTC.';
   const ogTitle = 'What did the DEA just schedule? | Aloha DEA Tracker, DEA Scheduling Monitor';
-  const ogDesc = 'Every DEA scheduling move from the Federal Register, sorted and dated. New every Monday.';
-  const ogAlt = 'Aloha DEA Tracker, the DEA Scheduling Monitor by RN Collins: a weekly, sorted list of DEA Federal Register scheduling actions.';
+  const ogDesc = 'Every DEA scheduling move from the Federal Register, sorted and dated. Checked every Monday.';
+  const ogAlt = 'Aloha DEA Tracker by RN Collins. Large headline: What did the DEA just schedule? Below it: Every DEA action in the Federal Register, checked every Monday. Beside that, a scan of the 1970 Controlled Substances Act with the words five schedules, I to V, highlighted in mint.';
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
     '@graph': [
@@ -343,6 +348,8 @@ export function renderPage(reg, now = Date.now(), view = {}) {
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://aloha-dea-tracker.vercel.app/og-card.png">
+<meta name="twitter:image:width" content="1200">
+<meta name="twitter:image:height" content="630">
 <meta name="twitter:image:alt" content="${ogAlt}">
 <meta name="twitter:title" content="${ogTitle}">
 <meta name="twitter:description" content="${ogDesc}">
@@ -427,8 +434,8 @@ export function renderPage(reg, now = Date.now(), view = {}) {
   .site-name { font-family: var(--mono); font-size: 14px; color: var(--amber); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 18px; }
   .week { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--mint); border-radius: 6px; padding: 24px 26px; }
   .week-kicker { font-family: var(--mono); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  .week-count { font-family: var(--display); font-weight: 700; font-size: 34px; line-height: 1.05; text-transform: uppercase; margin: 10px 0 16px; }
-  .week-num { color: var(--mint); font-size: 72px; font-weight: 800; display: inline-block; margin-right: 10px; vertical-align: -6px; line-height: .9; font-variant-numeric: tabular-nums; }
+  .week-count { font-family: var(--display); font-weight: 700; font-size: 34px; line-height: 1.05; text-transform: uppercase; margin: 10px 0 16px; display: flex; align-items: flex-end; gap: 14px; }
+  .week-num { color: var(--mint); font-size: 72px; font-weight: 800; line-height: .9; margin-bottom: -2px; font-variant-numeric: tabular-nums; }
   .week-list { list-style: none; display: grid; gap: 10px; }
   .week-list a { display: grid; gap: 6px; padding: 14px 16px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; text-decoration: none; color: var(--text); }
   .week-list a:hover { border-color: var(--mint); }
@@ -666,7 +673,7 @@ export function renderPage(reg, now = Date.now(), view = {}) {
     <section class="pitch" aria-labelledby="pitch-title">
       <div class="pitch-copy">
         <h2 id="pitch-title">Need one of these for your beat, your team or your filings?</h2>
-        <p>I'm RN Collins, a neuroscientist and law student, and I built this tracker.</p>
+        <p>I’m RN Collins, a neuroscientist and law student, and I built this tracker.</p>
         <p>I can build yours too: a tracker, a briefing tool, a small app or a plain-English guide, for newsrooms, compliance and policy teams, research groups, and businesses in cannabis, psychedelics or pharmacy.</p>
       </div>
       <div class="pitch-cta">
@@ -706,6 +713,7 @@ ${pillHtml.toString()}
 ${checkLine.toString()}
 ${filterDocs.toString()}
 ${cleanText.toString()}
+${titleText.toString()}
 ${abstractText.toString()}
 ${docTag.toString()}
 ${schedulingEffect.toString()}
@@ -853,7 +861,7 @@ async function load() {
     document.getElementById('stat-rules').textContent = (data.categories?.['Final Rule'] || 0);
     document.getElementById('stat-proposed').textContent = (data.categories?.['Proposed Rule'] || 0);
     document.getElementById('stat-temp').textContent = (data.categories?.['Temporary Order'] || 0) + (data.categories?.['Notice of Intent'] || 0) + (data.categories?.['APQ / Quota'] || 0);
-    document.getElementById('stat-temp-sub').textContent = 'incl. ' + (data.categories?.['Notice of Intent'] || 0) + ' notices of intent';
+    document.getElementById('stat-temp-sub').textContent = 'last 180 days, incl. ' + (data.categories?.['Notice of Intent'] || 0) + ' notices of intent';
     document.getElementById('last-updated').innerHTML = checkLine(data.last_sweep, Date.now());
 
     const cats = data.categories || {};

@@ -101,7 +101,7 @@ test('the first screen says who it is for and what changed this week', () => {
   assert.ok(html.includes('What did the DEA'));
   assert.ok(html.includes('lawyers, law students'));
   // fixture: sweep Aug 18, two high-signal documents published Aug 12
-  assert.match(html, /class="week-num">2<\/span> new high-signal actions/);
+  assert.match(html, /class="week-num">2<\/span> <span>new high-signal actions/);
   assert.ok(html.includes('href="#fr-2026-00001"'));
   assert.ok(html.includes('Plus 1 registration and enforcement notice published'));
   assert.ok(html.includes('This week (3)'));
@@ -139,7 +139,7 @@ test('the 1970 archive scan is credited and described', () => {
 test('the page ends with the pitch linking to Selected Work', () => {
   const html = renderPage(register());
   assert.ok(html.includes('Need one of these for your beat, your team or your filings?'));
-  assert.ok(html.includes("I'm RN Collins, a neuroscientist and law student, and I built this tracker."));
+  assert.ok(html.includes("I’m RN Collins, a neuroscientist and law student, and I built this tracker."));
   assert.ok(html.includes('href="https://www.linkedin.com/in/rn-collins/" target="_blank" rel="noopener">Message me on LinkedIn</a>'));
   assert.ok(!/made by me|DMs are open/i.test(html)); // the client line stays off website copy
   assert.ok(html.includes('class="pitch-link" href="https://rn-selected-work.vercel.app/">See what I build'));
@@ -185,13 +185,13 @@ test('the week panel says nothing was scheduled only when that is certain', () =
   const tele = doc({ title: 'Special Registrations for Telemedicine and Limited State Telemedicine Registrations', abstract: 'The Ryan Haight Act generally requires an in-person medical evaluation.' });
   const none = page([tele]);
   assert.ok(none.includes('>' + line));
-  assert.match(none, /class="week-num">1<\/span> new high-signal action<\/p>/);
+  assert.match(none, /class="week-num">1<\/span> <span>new high-signal action<\/span><\/p>/);
   // a placement, alone or beside a registration rule
   const placed = doc({ title: 'Schedules of Controlled Substances: Placement of Oveporexton in Schedule IV' });
   assert.ok(!page([placed]).includes('>' + line));
   const both = page([tele, placed]);
   assert.ok(!both.includes('>' + line));
-  assert.match(both, /class="week-num">2<\/span> new high-signal actions<\/p>/);
+  assert.match(both, /class="week-num">2<\/span> <span>new high-signal actions<\/span><\/p>/);
   // unclear: a listing, a correction, or a general notice that talks of placement
   for (const d of [
     doc({ title: 'Specific Listing for 3-Chloromethcathinone, A Currently Controlled Schedule I Substance' }),
@@ -226,4 +226,24 @@ test('a withdrawal is tagged and never listed as a scheduling', () => {
   assert.ok(html.includes('<span class="tag-corr">Withdrawal</span>'));
   assert.ok(html.includes('<div class="latest" id="latest"></div>'));
   assert.ok(!html.includes('>No substance was scheduled this week.'));
+});
+
+test('the link card is set for both tag families and matches the file', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const html = renderPage(register());
+  for (const k of ['property="og:image', 'name="twitter:image']) {
+    assert.ok(html.includes(`${k}" content="https://aloha-dea-tracker.vercel.app/og-card.png"`));
+    assert.ok(html.includes(`${k}:width" content="1200"`));
+    assert.ok(html.includes(`${k}:height" content="630"`));
+    assert.ok(html.includes(`${k}:alt" content="Aloha DEA Tracker by RN Collins.`));
+  }
+  assert.ok(html.includes('name="twitter:card" content="summary_large_image"'));
+  const png = await readFile(new URL('../og-card.png', import.meta.url));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+  assert.ok(png.length < 1024 * 1024);
+});
+
+test('a schedule and its numeral stay on one line in titles', () => {
+  const html = renderPage(register({ documents: [doc({ title: 'Schedules of Controlled Substances: Placement of Oveporexton in Schedule IV' })] }));
+  assert.ok(html.includes('Placement of Oveporexton in Schedule IV'));
 });

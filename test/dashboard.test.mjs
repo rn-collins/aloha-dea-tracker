@@ -120,3 +120,9 @@ test('the browser re-render uses the same card template as the server', () => {
   assert.ok(script.includes('function esc('));
   assert.ok(!/onclick=/.test(html));
 });
+
+test('maker links go to the RN Selected Work home page, never /work', () => {
+  const html = renderPage(register());
+  assert.ok(!html.includes('rn-selected-work.vercel.app/work'));
+  assert.ok(html.includes('href="https://rn-selected-work.vercel.app/">by RN Collins</a>'));
+});

@@ -110,14 +110,13 @@ function renderPills(reg, weekCount) {
   return { primary, types };
 }
 
-// Ticker labels drop the boilerplate the Federal Register puts on every
-// scheduling title, so the tape shows the substance, not the heading.
-const tapeTitle = (t) => String(t || '')
-  .replace(/^Schedules? of Controlled Substances?:\s*/i, '')
-  .replace(/\s+/g, ' ');
-
 function renderTape(docs) {
   if (!docs.length) return '';
+  // Ticker labels drop the boilerplate the Federal Register puts on every
+  // scheduling title, so the tape shows the substance, not the heading.
+  const tapeTitle = (t) => String(t || '')
+    .replace(/^Schedules? of Controlled Substances?:\s*/i, '')
+    .replace(/\s+/g, ' ');
   const items = docs.map((d) => `<li><span class="tape-cite">${esc(d.citation)}</span><span class="tape-cat ${badgeClassOf(d.category)}">${esc(d.category)}</span><span class="tape-title">${esc(tapeTitle(d.title))}</span><span class="tape-date">${fmtDay(d.publication_date, { month: 'short', day: 'numeric' })}</span></li>`).join('');
   // The list is drawn twice so the loop is seamless. The tape is decorative:
   // the same records are in the week panel and the register below.
@@ -262,6 +261,7 @@ export function renderPage(reg, now = Date.now()) {
     background-image: linear-gradient(rgba(110,231,183,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(110,231,183,.035) 1px, transparent 1px);
     background-size: 32px 32px; }
   a { color: var(--mint); }
+  [hidden] { display: none !important; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
   .skip-link { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   .skip-link:focus { position: fixed; left: 12px; top: 12px; width: auto; height: auto; padding: 10px 14px; background: var(--mint); color: var(--night); font-weight: 700; z-index: 100; }
@@ -271,7 +271,7 @@ export function renderPage(reg, now = Date.now()) {
   /* Top bar */
   .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .brand { font-family: var(--mono); font-size: 14px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--text); display: flex; align-items: center; gap: 10px; }
-  .brand b { color: var(--mint); font-weight: 500; }
+  .brand .by { color: var(--mint); text-decoration: none; } .brand .by:hover { text-decoration: underline; }
   .status-pill { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 14px; color: var(--muted); }
   .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 0 rgba(110,231,183,.6); animation: pulse 2.4s ease-out infinite; flex-shrink: 0; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(110,231,183,.55); } 70% { box-shadow: 0 0 0 9px rgba(110,231,183,0); } 100% { box-shadow: 0 0 0 0 rgba(110,231,183,0); } }
@@ -279,7 +279,7 @@ export function renderPage(reg, now = Date.now()) {
   /* Ticker */
   .ticker { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); background: #0A100D; }
   .ticker-label { flex-shrink: 0; display: flex; align-items: center; padding: 0 16px; background: var(--mint); color: var(--night); font-family: var(--mono); font-size: 13px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
-  .tape { overflow: hidden; flex: 1; min-width: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
+  .tape-slot { flex: 1; min-width: 0; display: flex; } .tape { overflow: hidden; flex: 1; min-width: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
   .tape-run { display: flex; width: max-content; list-style: none; animation: tape 90s linear infinite; }
   .ticker:hover .tape-run, .ticker.paused .tape-run { animation-play-state: paused; }
   @keyframes tape { from { transform: translateX(0); } to { transform: translateX(-50%); } }
@@ -384,10 +384,10 @@ export function renderPage(reg, now = Date.now()) {
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>
-${tapeHtml ? `<div class="ticker" id="ticker"><span class="ticker-label">Latest actions</span>${tapeHtml}<button type="button" class="tape-toggle" id="tape-toggle" aria-pressed="false" hidden>Pause</button></div>` : ''}
+<div class="ticker" id="ticker"${tapeHtml ? '' : ' hidden'}><span class="ticker-label">Latest actions</span><div class="tape-slot" id="tape-slot">${tapeHtml}</div><button type="button" class="tape-toggle" id="tape-toggle" aria-pressed="false" hidden>Pause</button></div>
 <div class="page">
   <header class="topbar">
-    <div class="brand"><span class="pulse" aria-hidden="true"></span>DEA Scheduling Monitor <b>by RN Collins</b></div>
+    <div class="brand"><span class="pulse" aria-hidden="true"></span>DEA Scheduling Monitor <a class="by" href="https://rn-selected-work.vercel.app/">by RN Collins</a></div>
     <div class="status-pill" role="status"><span id="last-updated">${esc(lastUpdated)}</span></div>
   </header>
 
@@ -461,7 +461,7 @@ ${tapeHtml ? `<div class="ticker" id="ticker"><span class="ticker-label">Latest 
     <div class="footer-contact">
       <a href="https://www.instagram.com/rn_collins/" target="_blank" rel="noopener">Message on Instagram</a><br>
       <a href="https://www.linkedin.com/in/rn-collins/" target="_blank" rel="noopener">Connect on LinkedIn</a><br>
-      <a href="https://rn-selected-work.vercel.app/work" target="_blank" rel="noopener">All tools and projects</a><br>
+      <a href="https://rn-selected-work.vercel.app/" target="_blank" rel="noopener">All tools and projects</a><br>
       <a href="https://github.com/rn-collins/aloha-dea-tracker" target="_blank" rel="noopener noreferrer">View source on GitHub</a>
     </div>
   </footer>
@@ -478,6 +478,7 @@ ${docCardsHtml.toString()}
 ${pillHtml.toString()}
 ${checkLine.toString()}
 ${renderWeek.toString()}
+${renderTape.toString()}
 
 let allDocs = [];
 let activeFilter = 'High-signal';
@@ -582,6 +583,12 @@ async function load() {
     const weekHigh = weekAll.filter(d => d.signal_tier === 'high');
     const latestHigh = allDocs.filter(d => d.signal_tier === 'high').sort((a, b) => String(b.publication_date).localeCompare(String(a.publication_date)))[0] || null;
     document.getElementById('this-week').innerHTML = renderWeek(data, win, weekHigh, weekAll, latestHigh);
+    const slot = document.getElementById('tape-slot');
+    if (!slot.firstElementChild) {
+      const highs = allDocs.filter(d => d.signal_tier === 'high').slice(0, 12);
+      slot.innerHTML = renderTape(highs);
+      document.getElementById('ticker').hidden = !highs.length;
+    }
 
     setFilter(activeFilter);
   } catch (err) {

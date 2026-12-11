@@ -305,7 +305,7 @@ export function renderPage(reg, now = Date.now(), view = {}) {
   const desc = 'Weekly tracker of DEA Federal Register publications: scheduling actions, quota orders, temporary placements and proposed rules. Checked every Monday at 09:00 UTC.';
   const ogTitle = 'What did the DEA just schedule? | Aloha DEA Tracker, DEA Scheduling Monitor';
   const ogDesc = 'Every DEA scheduling move from the Federal Register, sorted and dated. Checked every Monday.';
-  const ogAlt = 'Aloha DEA Tracker by RN Collins. Large headline: What did the DEA just schedule? Below it: Every DEA action in the Federal Register, checked every Monday. Beside that, a scan of the 1970 Controlled Substances Act with the words five schedules, I to V, highlighted in mint.';
+  const ogAlt = 'Aloha DEA Tracker by RN Collins. Large headline: What did the DEA just schedule? Below it: Every DEA document in the Federal Register, checked every Monday. For lawyers, clinicians and reporters. Beside that, a scan of the 1970 Controlled Substances Act with the words five schedules, I to V, highlighted in mint.';
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
     '@graph': [

@@ -87,9 +87,9 @@ function checkLine(lastSweep, now) {
   const add = (8 - next.getUTCDay()) % 7; // days until Monday
   next.setUTCDate(next.getUTCDate() + add);
   if (next <= n) next.setUTCDate(next.getUTCDate() + 7);
-  const day = (d) => d.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
+  const day = (d) => d.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).replace(/,/g, '');
   const hm = t.toLocaleTimeString('en-US', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: false });
-  return 'Checked ' + day(t) + ', ' + hm + ' UTC · next check ' + day(next);
+  return '<span class="st">Checked ' + day(t) + ' ' + hm + ' UTC</span><span class="st-sep" aria-hidden="true"> · </span><span class="st">Next: ' + day(next) + '</span>';
 }
 
 // ---------------------------------------------------------------------------
@@ -111,14 +111,16 @@ function renderPills(reg, weekCount) {
   return { primary, types };
 }
 
-function renderTape(docs) {
+function renderTape(docs, now) {
   if (!docs.length) return '';
+  // The lead item turns amber while it is under 72 hours old.
+  const fresh = (d) => (now - Date.parse(d.publication_date + 'T00:00:00Z')) < 72 * 36e5;
   // Ticker labels drop the boilerplate the Federal Register puts on every
   // scheduling title, so the tape shows the substance, not the heading.
   const tapeTitle = (t) => String(t || '')
     .replace(/^Schedules? of Controlled Substances?:\s*/i, '')
     .replace(/\s+/g, ' ');
-  const items = docs.map((d) => `<li><span class="tape-cite">${esc(d.citation)}</span><span class="tape-cat ${badgeClassOf(d.category)}">${esc(d.category)}</span><span class="tape-title">${esc(tapeTitle(d.title))}</span><span class="tape-date">${fmtDay(d.publication_date, { month: 'short', day: 'numeric' })}</span></li>`).join('');
+  const items = docs.map((d, i) => `<li${i === 0 && fresh(d) ? ' class="fresh"' : ''}><span class="tape-cite">${esc(d.citation)}</span><span class="tape-cat ${badgeClassOf(d.category)}">${esc(d.category)}</span><span class="tape-title">${esc(tapeTitle(d.title))}</span><span class="tape-date">${fmtDay(d.publication_date, { month: 'short', day: 'numeric' })}</span></li>`).join('');
   // The list is drawn twice so the loop is seamless. The tape is decorative:
   // the same records are in the week panel and the register below.
   return `<div class="tape" aria-hidden="true"><ul class="tape-run">${items}${items}</ul></div>`;
@@ -137,14 +139,21 @@ function renderWeek(reg, win, weekHigh, weekAll, latestHigh) {
   const otherLine = others > 0
     ? `<p class="week-other">Plus ${others} registration and enforcement notice${others === 1 ? '' : 's'} published the same week. Use the <strong>This week</strong> filter below to see them.</p>`
     : '';
+  // 7-day sparkline of DEA documents published per day in the window.
+  const days = [];
+  for (let i = 1; i <= 7; i++) days.push(new Date(Date.parse(win.from + 'T00:00:00Z') + i * 864e5).toISOString().slice(0, 10));
+  const perDay = days.map((d) => weekAll.filter((x) => x.publication_date === d).length);
+  const max = Math.max(1, ...perDay);
+  const pts = perDay.map((v, i) => (2 + i * 116 / 6).toFixed(1) + ',' + (26 - v / max * 22).toFixed(1)).join(' ');
+  const spark = '<svg class="spark" width="120" height="28" viewBox="0 0 120 28" role="img" aria-label="DEA documents per day, ' + days.map((d, i) => fmtDay(d + 'T12:00:00Z', { month: 'short', day: 'numeric' }) + ': ' + perDay[i]).join(', ') + '"><polyline points="' + pts + '" fill="none" stroke="#6EE7B7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
   const item = (d) => `<li><a href="#fr-${esc(d.document_number)}"><span class="doc-type-badge ${badgeClassOf(d.category)}">${esc(d.category)}</span><span class="week-title">${esc(d.title)}</span><span class="week-meta">${esc(d.citation)} &middot; ${fmtDay(d.publication_date, { weekday: 'short', month: 'short', day: 'numeric' })}</span></a></li>`;
 
   if (weekHigh.length) {
-    return `<p class="week-kicker">This week &middot; ${range}</p>
+    return `<div class="week-head"><p class="week-kicker">This week &middot; ${range}</p>${spark}</div>
       <p class="week-count"><span class="week-num">${weekHigh.length}</span> new scheduling action${weekHigh.length === 1 ? '' : 's'}</p>
       <ol class="week-list">${weekHigh.map(item).join('')}</ol>${otherLine}`;
   }
-  return `<p class="week-kicker">This week &middot; ${range}</p>
+  return `<div class="week-head"><p class="week-kicker">This week &middot; ${range}</p>${spark}</div>
     <p class="week-count"><span class="week-num">0</span> new scheduling actions</p>
     ${latestHigh ? `<p class="week-other">Most recent scheduling action:</p><ol class="week-list">${item(latestHigh)}</ol>` : ''}${otherLine}`;
 }
@@ -192,13 +201,13 @@ export function renderPage(reg, now = Date.now()) {
     : highDocs.length ? docCardsHtml(highDocs)
     : '<div class="no-results">No documents match this filter.</div>';
   const pills = reg ? renderPills(reg, weekAll.length) : { primary: '', types: '' };
-  const tapeHtml = renderTape(highDocs.slice(0, 12));
+  const tapeHtml = renderTape(highDocs.slice(0, 12), now);
   const weekHtml = renderWeek(reg, win, weekHigh, weekAll, latestHigh);
 
   const desc = 'Weekly tracker of DEA Federal Register publications: scheduling actions, quota orders, temporary placements and proposed rules. Checked every Monday at 09:00 UTC.';
-  const ogTitle = 'What did the DEA just schedule? | DEA Scheduling Monitor';
+  const ogTitle = 'What did the DEA just schedule? | Aloha DEA Tracker, DEA Scheduling Monitor';
   const ogDesc = 'Every DEA scheduling move from the Federal Register, sorted and dated. New every Monday.';
-  const ogAlt = 'DEA Scheduling Monitor by RN Collins: a weekly, sorted list of DEA Federal Register scheduling actions.';
+  const ogAlt = 'Aloha DEA Tracker, the DEA Scheduling Monitor by RN Collins: a weekly, sorted list of DEA Federal Register scheduling actions.';
   const jsonLd = JSON.stringify({
     '@context': 'https://schema.org',
     '@graph': [
@@ -219,7 +228,7 @@ export function renderPage(reg, now = Date.now()) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DEA Scheduling Monitor: what did the DEA just schedule? | RN Collins</title>
+<title>Aloha DEA Tracker: DEA Scheduling Monitor by RN Collins</title>
 <meta name="description" content="${desc}">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0E1512">
@@ -271,8 +280,8 @@ export function renderPage(reg, now = Date.now()) {
 
   /* Top bar */
   .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  .brand { font-family: var(--mono); font-size: 14px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--text); display: flex; align-items: center; gap: 10px; }
-  .brand .by { color: var(--mint); text-decoration: none; } .brand .by:hover { text-decoration: underline; }
+  .brand { font-family: var(--display); font-size: 22px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--text); display: flex; align-items: center; gap: 10px; }
+  .brand .by { font-family: var(--body); font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--mint); text-decoration: none; } .brand .by:hover { text-decoration: underline; }
   .status-pill { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 14px; color: var(--muted); }
   .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 0 rgba(110,231,183,.6); animation: pulse 2.4s ease-out infinite; flex-shrink: 0; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(110,231,183,.55); } 70% { box-shadow: 0 0 0 9px rgba(110,231,183,0); } 100% { box-shadow: 0 0 0 0 rgba(110,231,183,0); } }
@@ -290,11 +299,22 @@ export function renderPage(reg, now = Date.now()) {
   .tape-cat { padding: 2px 7px; border-radius: 3px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
   .tape-title { color: var(--text); }
   .tape-date { color: var(--muted); }
-  .tape-toggle { flex-shrink: 0; background: transparent; color: var(--muted); border: 0; border-left: 1px solid var(--line); font-family: var(--mono); font-size: 13px; padding: 0 16px; cursor: pointer; min-height: 44px; }
+  .tape-toggle { flex-shrink: 0; width: 44px; min-height: 44px; display: grid; place-items: center; background: transparent; color: var(--muted); border: 0; border-left: 1px solid var(--line); cursor: pointer; }
+  .tape-toggle .ico { width: 12px; height: 14px; border-left: 4px solid currentColor; border-right: 4px solid currentColor; }
+  .tape-toggle[aria-pressed="true"] .ico { width: 0; height: 0; border-left: 12px solid currentColor; border-right: 0; border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
+  .tl-short { display: none; }
+  .st { white-space: nowrap; }
+  .tape-run li.fresh .tape-cite, .tape-run li.fresh .tape-title { color: var(--amber); }
+  .tape-cat.badge-APQ { background: #1C3A33; color: #E8F5EE; }
+  .tape-cat.badge-Rule { background: #173A2C; color: #E8F5EE; }
+  .week-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .spark { flex-shrink: 0; }
   .tape-toggle:hover { color: var(--text); }
 
   /* Hero */
-  .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; padding: 56px 0 48px; align-items: start; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; padding: 56px 0 56px; align-items: start; }
+  .hero-side { display: grid; gap: 16px; min-width: 0; }
+  .hero-side .health-banner, .hero-side .stats-row { margin-bottom: 0; }
   .for-line { font-size: 19px; line-height: 1.5; color: var(--muted); max-width: 36ch; margin-top: 22px; }
   .for-line strong { color: var(--text); font-weight: 600; }
   .hero h1 { font-family: var(--display); font-weight: 800; font-size: clamp(64px, 7.6vw, 112px); line-height: .88; letter-spacing: -.005em; text-transform: uppercase; }
@@ -321,10 +341,10 @@ export function renderPage(reg, now = Date.now()) {
   .health-banner.failed .health-state, .health-banner.stale .health-state { color: var(--amber); }
 
   /* Stats */
-  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 40px; }
+  .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 40px; }
   .stat-card { background: var(--panel); padding: 20px 22px; }
   .stat-label { font-family: var(--mono); font-size: 13px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-  .stat-value { font-family: var(--display); font-size: 64px; font-weight: 800; color: var(--mint); line-height: 1; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
+  .stat-value { font-family: var(--display); font-size: 56px; font-weight: 800; color: var(--mint); line-height: 1; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
   .stat-sub { font-size: 15px; color: var(--muted); }
 
   /* Archive band */
@@ -350,11 +370,12 @@ export function renderPage(reg, now = Date.now()) {
   @keyframes draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
   .hero h1, .for-line, .week { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
   .for-line { animation-delay: .12s; } .week { animation-delay: .22s; }
-  .hl-bar { animation: draw .9s cubic-bezier(.6,0,.2,1) .3s both; } .hl-bar.b2 { animation-delay: 1s; }
+  .scan-frame.ready .hl-bar { animation: draw .9s cubic-bezier(.6,0,.2,1) .3s both; } .scan-frame.ready .hl-bar.b2 { animation-delay: 1s; }
   @supports (animation-timeline: view()) {
-    .hl-bar { animation-timeline: view(); animation-range: entry 40% cover 45%; animation-delay: 0s; animation-duration: auto; }
-    .hl-bar.b2 { animation-range: entry 70% cover 55%; animation-delay: 0s; }
-    .doc-card { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+    .scan-frame.ready .hl-bar { animation-timeline: view(); animation-range: entry 40% cover 45%; animation-delay: 0s; animation-duration: auto; }
+    .scan-frame.ready .hl-bar.b2 { animation-range: entry 70% cover 55%; animation-delay: 0s; }
+    @keyframes rise-in { from { opacity: .001; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+    .motion .doc-card { animation: rise-in linear both; animation-timeline: view(); animation-range: entry 0% entry 30%; }
   }
 
   /* Register */
@@ -371,7 +392,7 @@ export function renderPage(reg, now = Date.now()) {
   .more-types[open] summary { margin-bottom: 8px; }
   .section-label { font-family: var(--mono); font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
   .doc-list { display: flex; flex-direction: column; border-top: 1px solid var(--line); margin-bottom: 40px; }
-  .doc-card { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 20px; align-items: start; padding: 20px 4px; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; scroll-margin-top: 24px; }
+  .doc-card { opacity: 1; display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 20px; align-items: start; padding: 20px 4px; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; scroll-margin-top: 24px; }
   .doc-card:hover { background: rgba(110,231,183,.05); }
   .doc-card:hover .doc-title-text { color: var(--mint); }
   .doc-card:target { background: rgba(245,184,65,.08); box-shadow: inset 4px 0 0 var(--amber); }
@@ -406,10 +427,13 @@ export function renderPage(reg, now = Date.now()) {
 
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } .tape { overflow-x: auto; } .tape-toggle { display: none; } }
   @media print { body { background: #fff; color: #000; } .ticker, .filters, .pulse { display: none; } .doc-card { break-inside: avoid; } a { color: #000; } }
-  @media (max-width: 900px) { .origin { grid-template-columns: 1fr; gap: 24px; } .hero { grid-template-columns: 1fr; gap: 28px; padding: 28px 0 32px; } .stats-row { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 900px) { .origin { grid-template-columns: 1fr; gap: 24px; } .hero { grid-template-columns: 1fr; gap: 28px; padding: 28px 0 32px; } }
+  @media (max-width: 480px) { .tl-long { display: none; } .tl-short { display: inline; } }
   @media (max-width: 640px) {
     .page { padding: 0 18px; }
     .ticker-label { padding: 0 10px; font-size: 12px; }
+    .st-sep { display: none; } .status-pill #last-updated { display: flex; flex-direction: column; gap: 2px; }
+    .brand { font-size: 20px; flex-wrap: wrap; row-gap: 0; }
     .hero h1 { font-size: clamp(48px, 14.5vw, 72px); }
     .for-line { font-size: 17px; margin-top: 16px; } .site-name { margin-bottom: 12px; font-size: 13px; }
     .week { padding: 20px 18px; }
@@ -425,11 +449,11 @@ export function renderPage(reg, now = Date.now()) {
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>
-<div class="ticker" id="ticker"${tapeHtml ? '' : ' hidden'}><span class="ticker-label">Latest actions</span><div class="tape-slot" id="tape-slot">${tapeHtml}</div><button type="button" class="tape-toggle" id="tape-toggle" aria-pressed="false" hidden>Pause</button></div>
+<div class="ticker" id="ticker"${tapeHtml ? '' : ' hidden'}><span class="ticker-label"><span class="tl-long">Latest actions</span><span class="tl-short">Latest</span></span><div class="tape-slot" id="tape-slot">${tapeHtml}</div><button type="button" class="tape-toggle" id="tape-toggle" aria-pressed="false" aria-label="Pause the ticker" hidden><span class="ico" aria-hidden="true"></span></button></div>
 <div class="page">
   <header class="topbar">
-    <div class="brand"><span class="pulse" aria-hidden="true"></span>DEA Scheduling Monitor <a class="by" href="https://rn-selected-work.vercel.app/">by RN Collins</a></div>
-    <div class="status-pill" role="status"><span id="last-updated">${esc(lastUpdated)}</span></div>
+    <div class="brand"><span class="pulse" aria-hidden="true"></span>Aloha DEA Tracker <a class="by" href="https://rn-selected-work.vercel.app/">by RN Collins</a></div>
+    <div class="status-pill" role="status"><span id="last-updated">${lastUpdated}</span></div>
   </header>
 
   <main id="main-content">
@@ -439,43 +463,45 @@ export function renderPage(reg, now = Date.now()) {
         <h1 id="hero-title">What did the DEA <span class="hl">just schedule?</span></h1>
         <p class="for-line">For <strong>lawyers, law students, clinicians, researchers and reporters</strong> who follow drug scheduling: psychedelics, kratom compounds, telehealth prescribing and production quotas. Every DEA document in the Federal Register, sorted and dated, checked every Monday.</p>
       </div>
+      <div class="hero-side">
       <div class="week" id="this-week" aria-label="What changed this week">${weekHtml}</div>
-    </section>
 
-    <section class="health-banner ${state}" id="source-health" role="status">
-      <div><div class="health-title">${healthTitle}</div><div class="health-detail">${healthDetail}</div></div>
-      <div class="health-state" id="health-state">${reg ? state : 'Checking'}</div>
-    </section>
+      <section class="health-banner ${state}" id="source-health" role="status">
+        <div><div class="health-title">${healthTitle}</div><div class="health-detail">${healthDetail}</div></div>
+        <div class="health-state" id="health-state">${reg ? state : 'Checking'}</div>
+      </section>
 
-    <div class="stats-row" role="region" aria-label="Summary statistics, last 180 days">
-      <div class="stat-card">
-        <div class="stat-label">High-signal actions</div>
-        <div class="stat-value" id="stat-relevant">${statRelevant}</div>
-        <div class="stat-sub">last 180 days</div>
+      <div class="stats-row" role="region" aria-label="Summary statistics, last 180 days">
+        <div class="stat-card">
+          <div class="stat-label">High-signal actions</div>
+          <div class="stat-value" id="stat-relevant">${statRelevant}</div>
+          <div class="stat-sub">last 180 days</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Final rules</div>
+          <div class="stat-value" id="stat-rules">${statRules}</div>
+          <div class="stat-sub">scheduling actions</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Proposed rules</div>
+          <div class="stat-value" id="stat-proposed">${statProposed}</div>
+          <div class="stat-sub">open for public input</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Quotas + temporary</div>
+          <div class="stat-value" id="stat-temp">${statTemp}</div>
+          <div class="stat-sub">operational actions</div>
+        </div>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Final rules</div>
-        <div class="stat-value" id="stat-rules">${statRules}</div>
-        <div class="stat-sub">scheduling actions</div>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Proposed rules</div>
-        <div class="stat-value" id="stat-proposed">${statProposed}</div>
-        <div class="stat-sub">open for public input</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Quotas + temporary</div>
-        <div class="stat-value" id="stat-temp">${statTemp}</div>
-        <div class="stat-sub">operational actions</div>
-      </div>
-    </div>
+    </section>
 
     <section class="origin" aria-labelledby="origin-title">
       <figure class="scan">
         <div class="scan-frame">
           <picture>
             <source srcset="/media/csa-1970-sec202.webp" type="image/webp">
-            <img src="/media/csa-1970-sec202.jpg" width="1000" height="636" loading="lazy" decoding="async" alt="Scanned page of Public Law 91-513 from 1970, headed Schedules of Controlled Substances. Section 202(a) reads: There are established five schedules of controlled substances, to be known as schedules I, II, III, IV, and V. Below it, part (b) lists the findings required for Schedule I and Schedule II.">
+            <img src="/media/csa-1970-sec202.jpg" width="1000" height="636" loading="eager" decoding="async" id="scan-img" alt="Scanned page of Public Law 91-513 from 1970, headed Schedules of Controlled Substances. Section 202(a) reads: There are established five schedules of controlled substances, to be known as schedules I, II, III, IV, and V. Below it, part (b) lists the findings required for Schedule I and Schedule II.">
           </picture>
           <span class="hl-bar" style="left:5.1%;top:14.4%;width:74.3%;height:4.5%" aria-hidden="true"></span>
           <span class="hl-bar b2" style="left:2.4%;top:18.2%;width:62.8%;height:4.5%" aria-hidden="true"></span>
@@ -627,6 +653,33 @@ document.addEventListener('click', (e) => {
   if (pill && allDocs.length) setFilter(pill.dataset.cat);
 });
 
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Register entries rise in only once the reader starts scrolling, so the
+// list is never hidden on load, in print, or without JavaScript.
+if (!reduceMotion) addEventListener('scroll', () => document.documentElement.classList.add('motion'), { once: true, passive: true });
+
+// The highlighter bars draw only once the scan has decoded.
+(function () {
+  const img = document.getElementById('scan-img');
+  if (!img) return;
+  const frame = img.closest('.scan-frame');
+  (img.decode ? img.decode() : Promise.resolve()).catch(() => {}).then(() => frame.classList.add('ready'));
+})();
+
+// Count up to this week's number.
+function countUp() {
+  const el = document.querySelector('.week-num');
+  if (!el || reduceMotion) return;
+  const target = Number(el.textContent);
+  if (!Number.isFinite(target) || target < 1) return;
+  const t0 = performance.now(), dur = 700;
+  el.textContent = '0';
+  const step = (t) => { const k = Math.min(1, (t - t0) / dur); el.textContent = String(Math.round(target * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+countUp();
+
 // Ticker pause control (WCAG 2.2.2). Shown only when JavaScript runs.
 (function () {
   const btn = document.getElementById('tape-toggle');
@@ -636,7 +689,7 @@ document.addEventListener('click', (e) => {
   btn.addEventListener('click', () => {
     const paused = ticker.classList.toggle('paused');
     btn.setAttribute('aria-pressed', paused ? 'true' : 'false');
-    btn.textContent = paused ? 'Play' : 'Pause';
+    btn.setAttribute('aria-label', paused ? 'Play the ticker' : 'Pause the ticker');
   });
 })();
 
@@ -671,7 +724,7 @@ async function load() {
     document.getElementById('stat-rules').textContent = (data.categories?.['Final Rule'] || 0);
     document.getElementById('stat-proposed').textContent = (data.categories?.['Proposed Rule'] || 0);
     document.getElementById('stat-temp').textContent = (data.categories?.['Temporary Order'] || 0) + (data.categories?.['APQ / Quota'] || 0);
-    document.getElementById('last-updated').textContent = checkLine(data.last_sweep, Date.now());
+    document.getElementById('last-updated').innerHTML = checkLine(data.last_sweep, Date.now());
 
     const cats = data.categories || {};
     const available = Object.keys(cats);
@@ -695,7 +748,7 @@ async function load() {
     const slot = document.getElementById('tape-slot');
     if (!slot.firstElementChild) {
       const highs = allDocs.filter(d => d.signal_tier === 'high').slice(0, 12);
-      slot.innerHTML = renderTape(highs);
+      slot.innerHTML = renderTape(highs, Date.now());
       document.getElementById('ticker').hidden = !highs.length;
     }
 

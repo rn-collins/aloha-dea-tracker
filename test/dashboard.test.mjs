@@ -110,7 +110,7 @@ test('the description is honest about the weekly cadence', () => {
   const html = renderPage(register());
   assert.ok(!/real-time/i.test(html));
   assert.ok(html.includes('Checked every Monday at 09:00 UTC'));
-  assert.ok(html.includes('Checked Tue, Aug 18, 04:01 UTC'));
+  assert.ok(html.includes('Checked Tue Aug 18 04:01 UTC'));
 });
 
 test('the browser re-render uses the same card template as the server', () => {
@@ -142,4 +142,16 @@ test('the page ends with the Liked this? pitch linking to Selected Work', () => 
   assert.ok(html.includes('class="pitch-link" href="https://rn-selected-work.vercel.app/"'));
   assert.ok(!/creator-analyst/i.test(html));
   assert.ok(html.includes('https://github.com/rn-collins/aloha-dea-tracker'));
+});
+
+test('masthead, sparkline and status line', () => {
+  const html = renderPage(register(), Date.parse('2026-08-19T00:00:00Z'));
+  assert.ok(html.includes('Aloha DEA Tracker <a class="by"'));
+  assert.ok(html.includes('<title>Aloha DEA Tracker: DEA Scheduling Monitor by RN Collins</title>'));
+  assert.match(html, /<svg class="spark"[^>]*aria-label="DEA documents per day, Aug 12: 3,/);
+  assert.ok(html.includes('<span class="st">Next: Mon Aug 24</span>'));
+  // lead tape item is 7 days old: not fresh
+  assert.ok(!html.includes('<li class="fresh">'));
+  const fresh = renderPage(register(), Date.parse('2026-08-13T00:00:00Z'));
+  assert.ok(fresh.includes('<li class="fresh">'));
 });

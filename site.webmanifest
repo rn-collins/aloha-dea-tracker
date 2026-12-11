@@ -1,6 +1,6 @@
 {
-  "name": "DEA Scheduling Monitor",
-  "short_name": "DEA Monitor",
+  "name": "Aloha DEA Tracker: DEA Scheduling Monitor",
+  "short_name": "Aloha DEA",
   "description": "Every DEA scheduling move from the Federal Register, sorted and dated. Checked every Monday.",
   "start_url": "/",
   "display": "standalone",

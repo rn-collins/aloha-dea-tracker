@@ -126,3 +126,11 @@ test('maker links go to the RN Selected Work home page, never /work', () => {
   assert.ok(!html.includes('rn-selected-work.vercel.app/work'));
   assert.ok(html.includes('href="https://rn-selected-work.vercel.app/">by RN Collins</a>'));
 });
+
+test('the 1970 archive scan is credited and described', () => {
+  const html = renderPage(register());
+  assert.ok(html.includes('src="/media/csa-1970-sec202.jpg"'));
+  assert.match(html, /alt="Scanned page of Public Law 91-513/);
+  assert.ok(html.includes('public domain (17 U.S.C. &sect;&nbsp;105)'));
+  assert.ok(html.includes('id="q"'));
+});

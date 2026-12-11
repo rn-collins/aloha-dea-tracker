@@ -326,6 +326,36 @@ export function renderPage(reg, now = Date.now()) {
   .stat-value { font-family: var(--display); font-size: 64px; font-weight: 800; color: var(--mint); line-height: 1; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
   .stat-sub { font-size: 15px; color: var(--muted); }
 
+  /* Archive band */
+  .origin { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 44px; align-items: center; margin: 8px 0 64px; }
+  .scan { margin: 0; }
+  .scan-frame { position: relative; background: #F3EFE4; border-radius: 4px; overflow: hidden; transform: rotate(-1.2deg); box-shadow: 0 30px 60px -24px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.06); }
+  .scan-frame img { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }
+  .hl-bar { position: absolute; background: rgba(110,231,183,.55); mix-blend-mode: multiply; transform-origin: left center; border-radius: 2px; }
+  .scan figcaption { font-size: 14px; color: var(--muted); margin-top: 18px; line-height: 1.55; }
+  .origin-text h2 { font-family: var(--display); font-weight: 800; font-size: clamp(40px, 4.6vw, 60px); line-height: .95; text-transform: uppercase; margin-bottom: 18px; }
+  .origin-text blockquote { font-family: var(--display); font-weight: 700; font-size: 26px; line-height: 1.15; color: var(--mint); border-left: 3px solid var(--amber); padding-left: 16px; margin-bottom: 18px; text-transform: uppercase; letter-spacing: .01em; }
+  .origin-text p:not(.site-name) { color: var(--muted); margin-bottom: 12px; }
+
+  /* Search */
+  .search { margin-bottom: 14px; max-width: 560px; }
+  .search label { display: block; font-family: var(--mono); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  .search input { width: 100%; font: inherit; font-size: 17px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; min-height: 48px; }
+  .search input::placeholder { color: #8FA399; }
+  .search input:focus { border-color: var(--mint); outline: none; box-shadow: 0 0 0 3px rgba(110,231,183,.25); }
+
+  /* Motion: load reveal, scroll-linked highlight, card rise */
+  @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  @keyframes draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .hero h1, .for-line, .week { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
+  .for-line { animation-delay: .12s; } .week { animation-delay: .22s; }
+  .hl-bar { animation: draw .9s cubic-bezier(.6,0,.2,1) .3s both; } .hl-bar.b2 { animation-delay: 1s; }
+  @supports (animation-timeline: view()) {
+    .hl-bar { animation-timeline: view(); animation-range: entry 40% cover 45%; animation-delay: 0s; animation-duration: auto; }
+    .hl-bar.b2 { animation-range: entry 70% cover 55%; animation-delay: 0s; }
+    .doc-card { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+  }
+
   /* Register */
   .register-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
   .register-head h2 { font-family: var(--display); font-weight: 800; font-size: 44px; line-height: 1; text-transform: uppercase; }
@@ -367,7 +397,7 @@ export function renderPage(reg, now = Date.now()) {
 
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } .tape { overflow-x: auto; } .tape-toggle { display: none; } }
   @media print { body { background: #fff; color: #000; } .ticker, .filters, .pulse { display: none; } .doc-card { break-inside: avoid; } a { color: #000; } }
-  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; gap: 28px; padding: 28px 0 32px; } .stats-row { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 900px) { .origin { grid-template-columns: 1fr; gap: 24px; } .hero { grid-template-columns: 1fr; gap: 28px; padding: 28px 0 32px; } .stats-row { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 640px) {
     .page { padding: 0 18px; }
     .ticker-label { padding: 0 10px; font-size: 12px; }
@@ -379,6 +409,7 @@ export function renderPage(reg, now = Date.now()) {
     .health-banner { flex-direction: column; align-items: flex-start; gap: 6px; }
     .footer-contact { text-align: left; }
     .register-head h2 { font-size: 36px; }
+    .scan-frame { transform: none; }
   }
 </style>
 </head>
@@ -429,10 +460,35 @@ export function renderPage(reg, now = Date.now()) {
       </div>
     </div>
 
+    <section class="origin" aria-labelledby="origin-title">
+      <figure class="scan">
+        <div class="scan-frame">
+          <picture>
+            <source srcset="/media/csa-1970-sec202.webp" type="image/webp">
+            <img src="/media/csa-1970-sec202.jpg" width="1000" height="636" loading="lazy" decoding="async" alt="Scanned page of Public Law 91-513 from 1970, headed Schedules of Controlled Substances. Section 202(a) reads: There are established five schedules of controlled substances, to be known as schedules I, II, III, IV, and V. Below it, part (b) lists the findings required for Schedule I and Schedule II.">
+          </picture>
+          <span class="hl-bar" style="left:5.1%;top:14.4%;width:74.3%;height:4.5%" aria-hidden="true"></span>
+          <span class="hl-bar b2" style="left:2.4%;top:18.2%;width:62.8%;height:4.5%" aria-hidden="true"></span>
+        </div>
+        <figcaption>Public Law 91-513, &sect;&nbsp;202, 84 Stat. 1236, 1247 (Oct. 27, 1970). Scan: U.S. Government Publishing Office, <a href="https://www.govinfo.gov/app/details/STATUTE-84/STATUTE-84-Pg1236" rel="noopener">govinfo.gov</a>. U.S. government work, public domain (17 U.S.C. &sect;&nbsp;105).</figcaption>
+      </figure>
+      <div class="origin-text">
+        <p class="site-name">From the archive &middot; 1970</p>
+        <h2 id="origin-title">Where the five schedules began</h2>
+        <blockquote>&ldquo;There are established five schedules of controlled substances, to be known as schedules I, II, III, IV, and V.&rdquo;</blockquote>
+        <p>Section 202 of the Controlled Substances Act, Title II of Public Law 91-513, signed October 27, 1970. The same section sets the findings a substance needs for each schedule, starting with Schedule I: high potential for abuse, no currently accepted medical use in treatment in the United States, and a lack of accepted safety under medical supervision.</p>
+        <p>The scheduling actions in the register below add substances to these five schedules, move them between schedules, or take them out.</p>
+      </div>
+    </section>
+
     <section aria-labelledby="register-title">
       <div class="register-head">
         <h2 id="register-title">The register</h2>
         <p>Every DEA document from the last 180 days. Each entry opens on federalregister.gov.</p>
+      </div>
+      <div class="search" id="search-wrap" hidden>
+        <label for="q">Search the register</label>
+        <input type="search" id="q" name="q" autocomplete="off" spellcheck="false" placeholder="Try kratom, telemedicine or 91 FR 77660">
       </div>
       <nav class="filters" aria-label="Filter by document type">
         <div class="cat-row" id="cat-row">${pills.primary}</div>
@@ -482,6 +538,7 @@ ${renderTape.toString()}
 
 let allDocs = [];
 let activeFilter = 'High-signal';
+let query = '';
 let win = null;
 const TYPE_ORDER = ${JSON.stringify(TYPE_ORDER)};
 
@@ -508,12 +565,45 @@ function setFilter(cat) {
     p.classList.toggle('inactive', !isActive);
     p.setAttribute('aria-pressed', isActive ? 'true' : 'false');
   });
-  const filtered = cat === 'All' ? allDocs
+  let filtered = cat === 'All' ? allDocs
     : cat === 'High-signal' ? allDocs.filter(d => d.signal_tier === 'high')
     : cat === 'This week' ? allDocs.filter(d => inWeek(d, win))
     : allDocs.filter(d => d.category === cat);
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length) {
+    filtered = filtered.filter(d => {
+      const hay = [d.title, d.abstract, d.citation, d.document_number, d.category].join(' ').toLowerCase();
+      // Kratom compounds are named by their alkaloids in the Federal Register.
+      return terms.every(t => hay.includes(t) || (t === 'kratom' && hay.includes('mitragyn')));
+    });
+  }
   renderDocs(filtered);
+  if (query) {
+    document.getElementById('doc-section-label').textContent = cat + ' matching "' + query + '" (' + filtered.length + ')';
+    document.getElementById('result-count').textContent = filtered.length + ' match' + (filtered.length === 1 ? '' : 'es') + ' for ' + query + ' in ' + cat + '.';
+  }
+  // Shareable state: the address bar always reproduces this view.
+  const params = new URLSearchParams();
+  if (cat !== 'High-signal') params.set('type', cat);
+  if (query) params.set('q', query);
+  const qs = params.toString();
+  history.replaceState(null, '', qs ? '?' + qs : location.pathname);
 }
+
+(function () {
+  const params = new URLSearchParams(location.search);
+  if (params.get('type')) activeFilter = params.get('type');
+  query = (params.get('q') || '').slice(0, 80);
+  const wrap = document.getElementById('search-wrap');
+  const input = document.getElementById('q');
+  wrap.hidden = false;
+  input.value = query;
+  let timer;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { query = input.value.trim().slice(0, 80); if (allDocs.length) setFilter(activeFilter); }, 150);
+  });
+})();
 
 document.addEventListener('click', (e) => {
   const pill = e.target.closest('.cat-pill');
@@ -569,6 +659,8 @@ async function load() {
     const cats = data.categories || {};
     const available = Object.keys(cats);
     const types = [...TYPE_ORDER.filter(c => available.includes(c)), ...available.filter(c => !TYPE_ORDER.includes(c)).sort()];
+    if (!['This week', 'High-signal', 'All', ...types].includes(activeFilter)) activeFilter = 'High-signal';
+    if (types.includes(activeFilter)) document.getElementById('more-types').open = true;
     const weekCount = allDocs.filter(d => inWeek(d, win)).length;
     document.getElementById('cat-row').innerHTML =
       pillHtml('This week', weekCount, activeFilter === 'This week') +

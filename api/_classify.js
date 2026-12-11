@@ -22,7 +22,7 @@ function isQuota(text) {
 // is what tells them apart: "...is issuing this notice of intent to publish a
 // temporary order...".
 export function isNoticeOfIntent(text) {
-  return /\bnotice of intent to (publish|issue) a temporary (scheduling )?order\b/.test(text);
+  return /\bnotice\s+of\s+intent\s+to\s+(publish|issue)\s+a\s+temporary\s+(scheduling\s+)?order\b/.test(text);
 }
 
 function isTemporaryAction(text) {
@@ -40,9 +40,9 @@ export function classify(doc) {
   let category = 'General Notice';
 
   // Strong title/abstract patterns take precedence over Federal Register document type.
-  if (isRegistration(text)) category = 'Registration';
+  if (isNoticeOfIntent(text)) category = 'Notice of Intent';
+  else if (isRegistration(text)) category = 'Registration';
   else if (isQuota(text)) category = 'APQ / Quota';
-  else if (isNoticeOfIntent(text)) category = 'Notice of Intent';
   else if (isTemporaryAction(text)) category = 'Temporary Order';
   else if (doc.type === 'Rule' && hasSchedulingAction(text)) category = 'Final Rule';
   else if (doc.type === 'Proposed Rule' && hasSchedulingAction(text)) category = 'Proposed Rule';

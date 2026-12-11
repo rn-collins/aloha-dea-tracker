@@ -62,6 +62,69 @@ function inWeek(doc, win) {
   return !!win && doc.publication_date > win.from && doc.publication_date <= win.to;
 }
 
+// Display only: the Federal Register's plain text keeps line-break spaces after
+// hyphens ("7- Hydroxymitragynine"). Suspended hyphens ("3- and 5-year") stay.
+function cleanText(v) {
+  return String(v == null ? '' : v)
+    .replace(/([0-9A-Za-z\])])- (?!(?:and|or|to|through)\b)(?=[0-9A-Za-z(\[])/g, '$1-')
+    .replace(/\s+/g, ' ').trim();
+}
+
+// The sweep stores the first 300 characters. End a cut abstract on a whole
+// word with one ellipsis.
+function abstractText(v) {
+  const raw = String(v == null ? '' : v);
+  if (raw.length < 300) return cleanText(raw);
+  const whole = /[\s.,;:)\]]$/.test(raw) ? raw : raw.replace(/\s+\S*$/, '');
+  return cleanText(whole).replace(/[\s.,;:]+$/, '') + '…';
+}
+
+// Corrections and withdrawals keep their type but carry a second tag.
+function docTag(doc) {
+  const t = String(doc.title || '');
+  return /^\s*withdrawal of\b/i.test(t) ? 'Withdrawal' : /;\s*correction\.?\s*$/i.test(t) ? 'Correction' : '';
+}
+
+// Did this document put a substance in a schedule, move it, or take it out?
+// 'yes' and 'no' need positive evidence; anything else is 'unknown'.
+function schedulingEffect(doc) {
+  const title = cleanText(doc.title).toLowerCase();
+  const text = title + ' ' + cleanText(doc.abstract).toLowerCase();
+  const moves = /\b(plac(e|es|ed|ing|ement)|re-?schedul\w*|de-?schedul\w*|transfer\w*|remov(e|es|ed|ing|al)|add(s|ed|ing|ition)?|listing|temporar\w*)\b/;
+  if (docTag(doc)) return 'unknown';
+  if (['Proposed Rule', 'Notice of Intent', 'APQ / Quota', 'Registration'].includes(doc.category)) return 'no';
+  if (['Final Rule', 'Temporary Order'].includes(doc.category) && /\bplacement of .+ (in|into) schedule [iv]+\b/.test(title)) return 'yes';
+  if (doc.category === 'Final Rule' && /\b(registrations?|telemedicine|recordkeeping|reporting|fees?)\b/.test(title) && !moves.test(text)) return 'no';
+  if (doc.category === 'General Notice' && !(moves.test(text) && /\bschedules? [iv]+\b/.test(text))) return 'no';
+  return 'unknown';
+}
+
+// True only when the week has documents and every one is known not to schedule
+// anything. An empty week says nothing: it could be a gap in the data.
+function nothingScheduled(weekDocs) {
+  return weekDocs.length > 0 && weekDocs.every((d) => schedulingEffect(d) === 'no');
+}
+
+function healthText(health) {
+  const state = health.stale ? 'stale' : (health.status || 'unknown');
+  const title = { healthy: 'Source healthy', stale: 'Data may be stale', failed: 'Source refresh failed' }[state] || 'Source health unavailable';
+  const t = health.last_success ? new Date(health.last_success) : null;
+  const detail = t && !Number.isNaN(t.getTime())
+    ? 'Last sweep ' + fmtDay(t, { month: 'short', day: 'numeric' }) + ', ' + t.toLocaleTimeString('en-US', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' UTC'
+    : 'No successful sweep recorded';
+  return { state, title, detail: detail + (health.error ? '. The previous dataset is still shown.' : '') };
+}
+
+// The newest documents that did place a substance in a schedule.
+function renderLatest(docs) {
+  const rows = docs.filter((d) => schedulingEffect(d) === 'yes')
+    .sort((a, b) => String(b.publication_date).localeCompare(String(a.publication_date))).slice(0, 3);
+  if (!rows.length) return '';
+  return '<h2 class="latest-title">Last substances scheduled</h2><ol class="latest-list">' + rows.map((d) =>
+    '<li><a href="#fr-' + esc(d.document_number) + '"><span class="latest-date">' + fmtDay(d.publication_date, { month: 'short', day: 'numeric' }) + '</span><span>'
+    + esc(cleanText(d.title).replace(/^Schedules? of Controlled Substances?:\s*/i, '')) + '</span></a></li>').join('') + '</ol>';
+}
+
 function docCardsHtml(docs) {
   // "Schedules of Controlled Substances:" opens most scheduling titles; it
   // becomes a small kicker so the substance leads.
@@ -71,16 +134,17 @@ function docCardsHtml(docs) {
   };
   const arrow = '<svg class="arr" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9 9 3M4 3h5v5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
   return docs.map((doc) => {
-    const [kicker, title] = split(doc.title);
+    const [kicker, title] = split(cleanText(doc.title));
     const day = fmtDay(doc.publication_date, { month: 'short', day: 'numeric', year: 'numeric' });
     const id = esc(doc.document_number);
     return '\n    <div class="doc-card" id="fr-' + id + '" role="listitem">'
     + '<span class="doc-type-badge ' + badgeClassOf(doc.category) + '">' + esc(doc.category) + '</span>'
     + '<div class="doc-body">'
+    + (docTag(doc) ? '<span class="tag-corr">' + docTag(doc) + '</span>' : '')
     + (kicker ? '<span class="doc-kicker">' + esc(kicker) + '</span>' : '')
     + '<a class="doc-link" href="' + safeHref(doc.url) + '" target="_blank" rel="noopener noreferrer"><span class="doc-title-text">' + esc(title) + '</span><span class="sr-only"> (opens the Federal Register)</span></a>'
     + '<span class="doc-meta">' + esc(doc.citation) + ' &middot; ' + day + '</span>'
-    + (doc.abstract ? '<p class="doc-abstract" id="ab-' + id + '">' + esc(doc.abstract) + (doc.abstract.length >= 300 ? '&hellip;' : '') + '</p><button type="button" class="ab-more" aria-expanded="false" aria-controls="ab-' + id + '">Show more</button>' : '')
+    + (doc.abstract ? '<p class="doc-abstract" id="ab-' + id + '">' + esc(abstractText(doc.abstract)) + '</p><button type="button" class="ab-more" aria-expanded="false" aria-controls="ab-' + id + '">Show more</button>' : '')
     + '</div>'
     + '<div class="doc-side" aria-hidden="true"><span class="side-cite">' + esc(doc.citation) + '</span><span class="side-date">' + day + '</span><span class="side-open">Open in FR ' + arrow + '</span></div>'
     + '</div>';
@@ -101,7 +165,8 @@ function filterDocs(docs, cat, query, win) {
   const terms = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length) {
     out = out.filter((d) => {
-      const hay = [d.title, d.abstract, d.citation, d.document_number, d.category].join(' ').toLowerCase();
+      const raw = [d.title, d.abstract, d.citation, d.document_number, d.category].join(' ');
+      const hay = (raw + ' ' + cleanText(raw)).toLowerCase();
       // Kratom compounds are named by their alkaloids in the Federal Register.
       return terms.every((t) => hay.includes(t) || (t === 'kratom' && hay.includes('mitragyn')));
     });
@@ -151,7 +216,7 @@ function renderTape(docs, now) {
   const fresh = (d) => (now - Date.parse(d.publication_date + 'T00:00:00Z')) < 72 * 36e5;
   // Ticker labels drop the boilerplate the Federal Register puts on every
   // scheduling title, so the tape shows the substance, not the heading.
-  const tapeTitle = (t) => String(t || '')
+  const tapeTitle = (t) => cleanText(t)
     .replace(/^Schedules? of Controlled Substances?:\s*/i, '')
     .replace(/\s+/g, ' ');
   const items = docs.map((d, i) => `<li${i === 0 && fresh(d) ? ' class="fresh"' : ''}><span class="tape-cite">${esc(d.citation)}</span><span class="tape-cat ${badgeClassOf(d.category)}">${esc(d.category)}</span><span class="tape-title">${esc(tapeTitle(d.title))}</span><span class="tape-date">${fmtDay(d.publication_date, { month: 'short', day: 'numeric' })}</span></li>`).join('');
@@ -181,39 +246,24 @@ function renderWeek(reg, win, weekHigh, weekAll, latestHigh) {
   const spark = '<div class="bars" role="img" aria-label="DEA documents published per day, ' + days.map((d, i) => fmtDay(d + 'T12:00:00Z', { weekday: 'short', month: 'short', day: 'numeric' }) + ': ' + perDay[i]).join(', ') + '">'
     + perDay.map((v, i) => '<span class="bar' + (v === max && v > 0 ? ' peak' : '') + '"><b>' + (v || '') + '</b><i style="height:' + (v ? Math.max(12, Math.round(v / max * 100)) : 4) + '%"></i><em>' + fmtDay(days[i] + 'T12:00:00Z', { weekday: 'narrow' }) + '</em></span>').join('')
     + '</div>';
-  const item = (d) => `<li><a href="#fr-${esc(d.document_number)}"><span class="doc-type-badge ${badgeClassOf(d.category)}">${esc(d.category)}</span><span class="week-title">${esc(d.title)}</span><span class="week-meta">${esc(d.citation)} &middot; ${fmtDay(d.publication_date, { weekday: 'short', month: 'short', day: 'numeric' })}</span></a></li>`;
+  const verdict = nothingScheduled(weekAll) ? '<p class="week-verdict">No substance was scheduled this week.</p>' : '';
+  const item = (d) => `<li><a href="#fr-${esc(d.document_number)}"><span class="doc-type-badge ${badgeClassOf(d.category)}">${esc(d.category)}</span><span class="week-title">${esc(cleanText(d.title))}</span><span class="week-meta">${esc(d.citation)} &middot; ${fmtDay(d.publication_date, { weekday: 'short', month: 'short', day: 'numeric' })}</span></a></li>`;
 
   if (weekHigh.length) {
     return `<div class="week-head"><p class="week-kicker">This week &middot; ${range}</p>${spark}</div>
-      <p class="week-count"><span class="week-num">${weekHigh.length}</span> new scheduling action${weekHigh.length === 1 ? '' : 's'}</p>
+      <p class="week-count"><span class="week-num">${weekHigh.length}</span> new high-signal action${weekHigh.length === 1 ? '' : 's'}</p>${verdict}
       <ol class="week-list">${weekHigh.map(item).join('')}</ol>${otherLine}`;
   }
   return `<div class="week-head"><p class="week-kicker">This week &middot; ${range}</p>${spark}</div>
-    <p class="week-count"><span class="week-num">0</span> new scheduling actions</p>
-    ${latestHigh ? `<p class="week-other">Most recent scheduling action:</p><ol class="week-list">${item(latestHigh)}</ol>` : ''}${otherLine}`;
+    <p class="week-count"><span class="week-num">0</span> new high-signal actions</p>${verdict}
+    ${latestHigh ? `<p class="week-other">Most recent high-signal action:</p><ol class="week-list">${item(latestHigh)}</ol>` : ''}${otherLine}`;
 }
-
-const HEALTH_TITLE = {
-  healthy: 'Federal Register source healthy',
-  stale: 'Data may be stale',
-  failed: 'Source refresh failed',
-};
 
 // Split from the handler so the whole page can be rendered (and asserted)
 // from a fixture, with no Redis and no network. `reg` is a loadRegister()
 // payload, or null when the store could not be read.
 export function renderPage(reg, now = Date.now(), view = {}) {
-  const health = reg?.source_health || {};
-  const state = reg ? (health.stale ? 'stale' : (health.status || 'unknown')) : '';
-  const healthTitle = reg ? (HEALTH_TITLE[state] || 'Source health unavailable') : 'Source health is loading';
-  const success = health.last_success ? new Date(health.last_success) : null;
-  const healthDetail = reg
-    ? (success
-        ? `Last successful sweep ${success.toLocaleString('en-US', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' })} UTC. `
-        : 'No successful sweep recorded. ')
-      + (health.cadence || 'Weekly cadence.')
-      + (health.error ? ' The previous dataset is still shown.' : '')
-    : 'Checking the Federal Register refresh cadence.';
+  const health = reg ? healthText(reg.source_health || {}) : { state: '', title: 'Source health is loading', detail: '' };
 
   const lastUpdated = !reg ? 'Loading...' : checkLine(reg.last_sweep, now);
 
@@ -360,7 +410,14 @@ export function renderPage(reg, now = Date.now(), view = {}) {
   .tape-toggle:hover { color: var(--text); }
 
   /* Hero */
-  .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; padding: 56px 0 56px; align-items: start; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-areas: "copy side" "latest side"; grid-template-rows: auto 1fr; gap: 36px 48px; padding: 56px 0 56px; align-items: start; }
+  .hero > div:first-child { grid-area: copy; } .hero > .hero-side { grid-area: side; } .hero > .latest { grid-area: latest; }
+  .latest:empty { display: none; }
+  .latest-title { font-family: var(--mono); font-size: 14px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--amber); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .latest-list { list-style: none; } .latest-list a { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; font-weight: 600; line-height: 1.35; }
+  .latest-list a:hover { color: var(--mint); } .latest-date { font-family: var(--mono); font-size: 14px; font-weight: 400; color: var(--muted); }
+  .week-verdict { font-size: 18px; font-weight: 600; color: var(--amber); margin: -6px 0 16px; }
+  .tag-corr { justify-self: start; font-family: var(--mono); font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--text); border: 1px dashed var(--muted); border-radius: 3px; padding: 2px 7px; }
   .hero-side { display: grid; gap: 16px; min-width: 0; }
   .hero-side .health-banner, .hero-side .stats-row { margin-bottom: 0; }
   .for-line { font-size: 19px; line-height: 1.5; color: var(--muted); max-width: 36ch; margin-top: 22px; }
@@ -382,11 +439,9 @@ export function renderPage(reg, now = Date.now(), view = {}) {
   .week-other strong { color: var(--text); }
 
   /* Health strip */
-  .health-banner { display: flex; justify-content: space-between; gap: 18px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: 4px; padding: 14px 18px; margin-bottom: 20px; }
-  .health-banner.healthy { border-left-color: var(--mint); } .health-banner.failed, .health-banner.stale { border-left-color: var(--amber); }
-  .health-title { font-weight: 600; font-size: 16px; } .health-detail { font-size: 15px; color: var(--muted); margin-top: 2px; }
-  .health-state { font-family: var(--mono); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; color: var(--mint); }
-  .health-banner.failed .health-state, .health-banner.stale .health-state { color: var(--amber); }
+  .health-banner { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: 4px; padding: 11px 16px; }
+  .health-banner.healthy { border-left-color: var(--mint); }
+  .health-title { font-weight: 600; font-size: 15px; } .health-detail { font-family: var(--mono); font-size: 13px; color: var(--muted); }
 
   /* Stats */
   .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 40px; }
@@ -430,12 +485,13 @@ export function renderPage(reg, now = Date.now(), view = {}) {
   .register-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
   .register-head h2 { font-family: var(--display); font-weight: 800; font-size: 44px; line-height: 1; text-transform: uppercase; }
   .register-head p { font-size: 16px; color: var(--muted); }
-  .filters { position: sticky; top: 0; z-index: 5; margin: 0 -12px 20px; padding: 10px 12px; background: rgba(14,21,18,.94); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .filters { position: sticky; top: 0; z-index: 5; margin: 0 -12px 20px; padding: 10px 12px; background: var(--night); border-bottom: 1px solid var(--line); display: flex; align-items: flex-start; gap: 8px 20px; }
+  .filters > .cat-row { flex-shrink: 0; }
   .cat-row { display: flex; flex-wrap: wrap; gap: 8px; }
   .cat-pill { text-decoration: none; display: inline-flex; align-items: center; font-family: var(--mono); font-size: 14px; padding: 9px 14px; min-height: 44px; border-radius: 4px; border: 1px solid var(--line); cursor: pointer; background: var(--panel); color: var(--text); }
   .cat-pill.active { background: var(--mint); color: var(--night); border-color: var(--mint); font-weight: 500; }
   .cat-pill:hover { border-color: var(--mint); }
-  .more-types { margin-top: 10px; }
+  .more-types { flex: 1; min-width: 0; }
   .more-types summary { font-family: var(--mono); font-size: 14px; color: var(--mint); cursor: pointer; padding: 10px 0; min-height: 44px; display: inline-flex; align-items: center; }
   .more-types[open] summary { margin-bottom: 8px; }
   .section-label { font-family: var(--mono); font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
@@ -472,7 +528,7 @@ export function renderPage(reg, now = Date.now(), view = {}) {
 
   /* Pitch */
   .pitch { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: end; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--mint); border-radius: 6px; padding: 36px 40px 40px; margin-bottom: 48px; }
-  .pitch h2 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 4.4vw, 60px); line-height: .95; text-transform: uppercase; color: var(--mint); margin-bottom: 18px; max-width: 18ch; }
+  .pitch h2 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 4.4vw, 60px); line-height: 1.08; text-transform: uppercase; color: var(--mint); margin-bottom: 18px; max-width: 18ch; }
   .pitch p { font-size: 18px; line-height: 1.6; margin-bottom: 12px; max-width: 64ch; }
   .pitch p + p { color: var(--muted); }
   .client-line { color: var(--text) !important; font-weight: 500; }
@@ -489,7 +545,7 @@ export function renderPage(reg, now = Date.now(), view = {}) {
 
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } .doc-card:hover, .doc-card:active { translate: none; } .pitch-link:hover { transform: none; } .tape { overflow-x: auto; } .tape-toggle { display: none; } }
   @media print { body { background: #fff; color: #000; } .ticker, .filters, .pulse { display: none; } .doc-card { break-inside: avoid; } a { color: #000; } }
-  @media (max-width: 900px) { .origin { grid-template-columns: 1fr; gap: 24px; } .origin-text { order: -1; } .doc-card { grid-template-columns: 96px minmax(0, 1fr); } .doc-side { display: none; } .doc-card .doc-meta { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); } .hero { grid-template-columns: 1fr; gap: 28px; padding: 28px 0 32px; } }
+  @media (max-width: 900px) { .origin { grid-template-columns: 1fr; gap: 24px; } .origin-text { order: -1; } .doc-card { grid-template-columns: 96px minmax(0, 1fr); } .doc-side { display: none; } .doc-card .doc-meta { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); } .hero { grid-template-areas: "copy" "side" "latest"; grid-template-rows: none; grid-template-columns: 1fr; gap: 28px; padding: 28px 0 32px; } }
   @media (max-width: 480px) { .tl-long { display: none; } .tl-short { display: inline; } }
   @media (max-width: 640px) {
     .page { padding: 0 18px; }
@@ -502,15 +558,16 @@ export function renderPage(reg, now = Date.now(), view = {}) {
     .stat-value { font-size: 48px; } .stat-card { padding: 16px; }
     .doc-card { grid-template-columns: 1fr; gap: 8px; padding: 18px 4px; }
     .doc-side { display: none; }
+    .doc-card .doc-type-badge { white-space: nowrap; max-width: none; }
+    .health-banner { padding: 11px 12px; gap: 2px 8px; } .health-detail { font-size: 12px; }
     .doc-card .doc-meta { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-family: var(--mono); font-size: 14px; color: var(--muted); }
-    .js .doc-abstract { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-    .js .doc-card.open .doc-abstract { display: block; -webkit-line-clamp: unset; }
+    .js .doc-abstract { max-height: 3.2em; overflow: hidden; }
+    .js .doc-card.open .doc-abstract { max-height: none; }
     .js .ab-more { display: inline-block; }
     .pitch { grid-template-columns: 1fr; gap: 20px; padding: 26px 20px 28px; } .pitch p { font-size: 17px; }
-    .filters { position: static; margin: 0 0 16px; padding: 0; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; display: contents; }
-    #cat-row { position: sticky; top: 0; z-index: 5; flex-wrap: nowrap; gap: 6px; margin: 0 -18px; padding: 8px 18px; background: rgba(14,21,18,.95); border-bottom: 1px solid var(--line); }
+    .filters { position: static; margin: 0 0 16px; padding: 0; border: 0; display: contents; }
+    #cat-row { position: sticky; top: 0; z-index: 5; flex-wrap: nowrap; gap: 6px; margin: 0 -18px; padding: 8px 18px; background: var(--night); border-bottom: 1px solid var(--line); }
     #cat-row .cat-pill { font-size: 12px; padding: 8px 9px; white-space: nowrap; }
-    .health-banner { flex-direction: column; align-items: flex-start; gap: 6px; }
     .footer-contact { text-align: left; }
     .register-head h2 { font-size: 36px; }
     .scan-frame { transform: none; }
@@ -533,13 +590,11 @@ export function renderPage(reg, now = Date.now(), view = {}) {
         <h1 id="hero-title">What did the DEA <span class="hl">just schedule?</span></h1>
         <p class="for-line">For <strong>lawyers, law students, clinicians, researchers and reporters</strong> who follow drug scheduling: psychedelics, kratom compounds, telehealth prescribing and production quotas. Every DEA document in the Federal Register, sorted and dated, checked every Monday.</p>
       </div>
+      <div class="latest" id="latest">${renderLatest(docs)}</div>
       <div class="hero-side">
       <div class="week" id="this-week" aria-label="What changed this week">${weekHtml}</div>
 
-      <section class="health-banner ${state}" id="source-health" role="status">
-        <div><div class="health-title">${healthTitle}</div><div class="health-detail">${healthDetail}</div></div>
-        <div class="health-state" id="health-state">${reg ? state : 'Checking'}</div>
-      </section>
+      <section class="health-banner ${health.state}" id="source-health" role="status"><span class="health-title">${health.title}</span> <span class="health-detail">${health.detail}</span></section>
 
       <div class="stats-row" role="region" aria-label="Summary statistics, last 180 days">
         <div class="stat-card">
@@ -550,12 +605,12 @@ export function renderPage(reg, now = Date.now(), view = {}) {
         <div class="stat-card">
           <div class="stat-label">Final rules</div>
           <div class="stat-value" id="stat-rules">${statRules}</div>
-          <div class="stat-sub">scheduling actions</div>
+          <div class="stat-sub">last 180 days</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">Proposed rules</div>
           <div class="stat-value" id="stat-proposed">${statProposed}</div>
-          <div class="stat-sub">open for public input</div>
+          <div class="stat-sub">last 180 days</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">Quotas + temporary</div>
@@ -610,12 +665,12 @@ export function renderPage(reg, now = Date.now(), view = {}) {
     <section class="pitch" aria-labelledby="pitch-title">
       <div class="pitch-copy">
         <h2 id="pitch-title">Need one of these for your beat, your team or your filings?</h2>
-        <p>RN Collins, neuroscientist and law student, makes explainers, guides, interactive tools and small apps.</p>
-        <p>Newsrooms, compliance and policy teams, research groups and businesses in cannabis, psychedelics or pharmacy: if you need a tracker, a briefing tool or a plain-English guide of your own, she can build it.</p>
+        <p>I'm RN Collins, a neuroscientist and law student, and I built this tracker.</p>
+        <p>I can build yours too: a tracker, a briefing tool, a small app or a plain-English guide, for newsrooms, compliance and policy teams, research groups, and businesses in cannabis, psychedelics or pharmacy.</p>
         <p class="client-line">Everything here is made by me. I do the same for clients: strategy, content, operations. <a href="https://www.linkedin.com/in/rn-collins/" target="_blank" rel="noopener">DMs are open</a>.</p>
       </div>
       <div class="pitch-cta">
-        <a class="pitch-link" href="https://rn-selected-work.vercel.app/">See what RN builds <svg class="arr" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9 9 3M4 3h5v5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></a>
+        <a class="pitch-link" href="https://rn-selected-work.vercel.app/">See what I build <svg class="arr" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9 9 3M4 3h5v5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></a>
       </div>
     </section>
   </main>
@@ -649,6 +704,13 @@ ${docCardsHtml.toString()}
 ${pillHtml.toString()}
 ${checkLine.toString()}
 ${filterDocs.toString()}
+${cleanText.toString()}
+${abstractText.toString()}
+${docTag.toString()}
+${schedulingEffect.toString()}
+${nothingScheduled.toString()}
+${healthText.toString()}
+${renderLatest.toString()}
 ${renderWeek.toString()}
 ${renderTape.toString()}
 
@@ -766,7 +828,7 @@ countUp();
 // Jumping from the week panel to an entry that the current filter hides:
 // switch to All first so the anchor exists.
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('.week-list a');
+  const a = e.target.closest('.week-list a, .latest-list a');
   if (!a || !allDocs.length) return;
   const id = a.getAttribute('href').slice(1);
   if (!document.getElementById(id)) setFilter('All');
@@ -780,15 +842,11 @@ async function load() {
 
     allDocs = data.documents || [];
     win = weekWindow(data.last_sweep);
-    const health = data.source_health || {};
-    const state = health.stale ? 'stale' : (health.status || 'unknown');
+    const health = healthText(data.source_health || {});
     const box = document.getElementById('source-health');
-    box.classList.remove('healthy', 'stale', 'failed', 'unknown');
-    box.classList.add(state);
-    document.getElementById('health-state').textContent = state;
-    box.querySelector('.health-title').textContent = state === 'healthy' ? 'Federal Register source healthy' : state === 'stale' ? 'Data may be stale' : state === 'failed' ? 'Source refresh failed' : 'Source health unavailable';
-    const success = health.last_success ? new Date(health.last_success) : null;
-    box.querySelector('.health-detail').textContent = (success ? 'Last successful sweep ' + success.toLocaleString('en-US', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }) + ' UTC. ' : 'No successful sweep recorded. ') + (health.cadence || 'Weekly cadence.') + (health.error ? ' The previous dataset is still shown.' : '');
+    box.className = 'health-banner ' + health.state;
+    box.querySelector('.health-title').textContent = health.title;
+    box.querySelector('.health-detail').textContent = health.detail;
 
     document.getElementById('stat-relevant').textContent = data.high_signal_count;
     document.getElementById('stat-rules').textContent = (data.categories?.['Final Rule'] || 0);
@@ -815,6 +873,7 @@ async function load() {
     const weekAll = allDocs.filter(d => inWeek(d, win));
     const weekHigh = weekAll.filter(d => d.signal_tier === 'high');
     const latestHigh = allDocs.filter(d => d.signal_tier === 'high').sort((a, b) => String(b.publication_date).localeCompare(String(a.publication_date)))[0] || null;
+    document.getElementById('latest').innerHTML = renderLatest(allDocs);
     document.getElementById('this-week').innerHTML = renderWeek(data, win, weekHigh, weekAll, latestHigh);
     const slot = document.getElementById('tape-slot');
     if (!slot.firstElementChild) {
@@ -832,7 +891,7 @@ async function load() {
     if (!list.querySelector('.doc-card')) {
       list.innerHTML = '<div class="no-results">Unable to load the DEA source register. Please try again later.</div>';
     }
-    const box = document.getElementById('source-health'); box.classList.add('failed'); box.querySelector('.health-title').textContent = 'Data endpoint unavailable'; box.querySelector('.health-detail').textContent = 'The tracker could not refresh Federal Register freshness. Documents shown were rendered with the page.'; document.getElementById('health-state').textContent = 'Failed';
+    const box = document.getElementById('source-health'); box.classList.add('failed'); box.querySelector('.health-title').textContent = 'Data endpoint unavailable'; box.querySelector('.health-detail').textContent = 'The tracker could not refresh Federal Register freshness. Documents shown were rendered with the page.';
     document.getElementById('last-updated').textContent = 'Refresh unavailable';
   }
 }

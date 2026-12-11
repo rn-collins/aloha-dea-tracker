@@ -101,7 +101,7 @@ test('the first screen says who it is for and what changed this week', () => {
   assert.ok(html.includes('What did the DEA'));
   assert.ok(html.includes('lawyers, law students'));
   // fixture: sweep Aug 18, two high-signal documents published Aug 12
-  assert.match(html, /class="week-num">2<\/span> new scheduling actions/);
+  assert.match(html, /class="week-num">2<\/span> new high-signal actions/);
   assert.ok(html.includes('href="#fr-2026-00001"'));
   assert.ok(html.includes('Plus 1 registration and enforcement notice published'));
   assert.ok(html.includes('This week (3)'));
@@ -139,9 +139,9 @@ test('the 1970 archive scan is credited and described', () => {
 test('the page ends with the pitch linking to Selected Work', () => {
   const html = renderPage(register());
   assert.ok(html.includes('Need one of these for your beat, your team or your filings?'));
-  assert.ok(html.includes('RN Collins, neuroscientist and law student, makes'));
+  assert.ok(html.includes("I'm RN Collins, a neuroscientist and law student, and I built this tracker."));
   assert.ok(html.includes('Everything here is made by me. I do the same for clients: strategy, content, operations. <a href="https://www.linkedin.com/in/rn-collins/" target="_blank" rel="noopener">DMs are open</a>.'));
-  assert.ok(html.includes('class="pitch-link" href="https://rn-selected-work.vercel.app/">See what RN builds'));
+  assert.ok(html.includes('class="pitch-link" href="https://rn-selected-work.vercel.app/">See what I build'));
   assert.ok(!/creator-analyst/i.test(html));
   assert.ok(html.includes('https://github.com/rn-collins/aloha-dea-tracker'));
 });
@@ -175,4 +175,54 @@ test('filters are plain links and ?type= works without JavaScript', () => {
   assert.ok(html.includes('Exempt Chemical Preparations'));
   const bogus = renderPage(register(), Date.now(), { type: '<x>' });
   assert.match(bogus, /id="doc-section-label">High-signal \(2\)</);
+});
+
+test('the week panel says nothing was scheduled only when that is certain', () => {
+  const line = 'No substance was scheduled this week.';
+  // served markup only: the inline script carries the template's source
+  const page = (documents) => renderPage(register({ documents, high_signal_count: documents.filter((d) => d.signal_tier === 'high').length })).split('<script>\n')[0];
+  const tele = doc({ title: 'Special Registrations for Telemedicine and Limited State Telemedicine Registrations', abstract: 'The Ryan Haight Act generally requires an in-person medical evaluation.' });
+  const none = page([tele]);
+  assert.ok(none.includes('>' + line));
+  assert.match(none, /class="week-num">1<\/span> new high-signal action<\/p>/);
+  // a placement, alone or beside a registration rule
+  const placed = doc({ title: 'Schedules of Controlled Substances: Placement of Oveporexton in Schedule IV' });
+  assert.ok(!page([placed]).includes('>' + line));
+  const both = page([tele, placed]);
+  assert.ok(!both.includes('>' + line));
+  assert.match(both, /class="week-num">2<\/span> new high-signal actions<\/p>/);
+  // unclear: a listing, a correction, or a general notice that talks of placement
+  for (const d of [
+    doc({ title: 'Specific Listing for 3-Chloromethcathinone, A Currently Controlled Schedule I Substance' }),
+    doc({ title: 'Schedules of Controlled Substances: Placement of X in Schedule I; Correction' }),
+    doc({ category: 'General Notice', signal_tier: 'reference', title: 'Notice', abstract: 'This order places X in schedule I.' }),
+  ]) assert.ok(!page([d]).includes('>' + line), d.title);
+  assert.ok(!page([]).includes('>' + line), 'an empty week claims nothing');
+  // proposals and notices of intent do not schedule anything yet
+  assert.ok(page([doc({ category: 'Notice of Intent', title: 'Schedules of Controlled Substances: Temporary Placement of X in Schedule I' })]).includes('>' + line));
+});
+
+test('display text is tidied without touching the data', () => {
+  const d = doc({ title: 'Schedules of Controlled Substances: Temporary Placement of 7- Hydroxymitragynine in Schedule I; Correction', abstract: ('Two 3- and 5-year terms. ' + 'word '.repeat(80)).slice(0, 299) + '.' });
+  const before = JSON.stringify(d);
+  const html = renderPage(register({ documents: [d], high_signal_count: 1 }));
+  assert.ok(html.includes('7-Hydroxymitragynine') && !html.includes('7- Hydroxymitragynine'));
+  assert.ok(html.includes('3- and 5-year'));
+  assert.ok(html.includes('<span class="tag-corr">Correction</span>'));
+  assert.ok(!/\.(…|&hellip;)<\/p>/.test(html));
+  assert.equal(JSON.stringify(d), before);
+});
+
+test('tiles claim only the 180-day window', () => {
+  const html = renderPage(register());
+  assert.ok(!html.includes('open for public input'));
+  assert.equal((html.match(/<div class="stat-sub">last 180 days<\/div>/g) || []).length, 3);
+});
+
+test('a withdrawal is tagged and never listed as a scheduling', () => {
+  const d = doc({ category: 'Temporary Order', title: 'Withdrawal of Temporary Placement of Mitragynine Pseudoindoxyl in Schedule I' });
+  const html = renderPage(register({ documents: [d], high_signal_count: 1 })).split('<script>\n')[0];
+  assert.ok(html.includes('<span class="tag-corr">Withdrawal</span>'));
+  assert.ok(html.includes('<div class="latest" id="latest"></div>'));
+  assert.ok(!html.includes('>No substance was scheduled this week.'));
 });

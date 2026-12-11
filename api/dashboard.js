@@ -432,7 +432,7 @@ export function renderPage(reg, now = Date.now(), view = {}) {
   .register-head p { font-size: 16px; color: var(--muted); }
   .filters { position: sticky; top: 0; z-index: 5; margin: 0 -12px 20px; padding: 10px 12px; background: rgba(14,21,18,.94); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
   .cat-row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .cat-pill { font-family: var(--mono); font-size: 14px; padding: 9px 14px; min-height: 44px; border-radius: 4px; border: 1px solid var(--line); cursor: pointer; background: var(--panel); color: var(--text); }
+  .cat-pill { text-decoration: none; display: inline-flex; align-items: center; font-family: var(--mono); font-size: 14px; padding: 9px 14px; min-height: 44px; border-radius: 4px; border: 1px solid var(--line); cursor: pointer; background: var(--panel); color: var(--text); }
   .cat-pill.active { background: var(--mint); color: var(--night); border-color: var(--mint); font-weight: 500; }
   .cat-pill:hover { border-color: var(--mint); }
   .more-types { margin-top: 10px; }
@@ -441,10 +441,9 @@ export function renderPage(reg, now = Date.now(), view = {}) {
   .section-label { font-family: var(--mono); font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
   .doc-list { display: flex; flex-direction: column; border-top: 1px solid var(--line); margin-bottom: 40px; }
   .doc-card { position: relative; opacity: 1; display: grid; grid-template-columns: 96px minmax(0, 1fr) 168px; gap: 24px; align-items: start; padding: 22px 12px; border-bottom: 1px solid var(--line); color: inherit; scroll-margin-top: 96px; transition: translate .15s ease, box-shadow .15s ease, background .15s ease; }
-  .doc-card:hover { background: rgba(110,231,183,.05); translate: 0 -2px; box-shadow: inset 3px 0 0 var(--amber), 0 12px 24px -16px rgba(0,0,0,.8); }
+  @media (hover: hover) { .doc-card:hover { background: rgba(110,231,183,.05); translate: 0 -2px; box-shadow: inset 3px 0 0 var(--amber), 0 12px 24px -16px rgba(0,0,0,.8); } .doc-card:hover .doc-title-text { color: var(--mint); } }
   .doc-card:active { translate: 0 0; background: rgba(245,184,65,.07); box-shadow: inset 3px 0 0 var(--amber); }
-  .doc-card:hover .doc-title-text, .doc-card:focus-within .doc-title-text { color: var(--mint); }
-  .doc-card:focus-within { box-shadow: inset 3px 0 0 var(--amber); }
+  .doc-card:has(.doc-link:focus-visible) .doc-title-text { color: var(--mint); }
   .doc-link { color: inherit; text-decoration: none; }
   .doc-link::after { content: ''; position: absolute; inset: 0; z-index: 1; }
   .doc-link:focus-visible { outline: none; } .doc-card:has(.doc-link:focus-visible) { outline: 3px solid var(--amber); outline-offset: -3px; }
@@ -508,7 +507,9 @@ export function renderPage(reg, now = Date.now(), view = {}) {
     .js .doc-card.open .doc-abstract { display: block; -webkit-line-clamp: unset; }
     .js .ab-more { display: inline-block; }
     .pitch { grid-template-columns: 1fr; gap: 20px; padding: 26px 20px 28px; } .pitch p { font-size: 17px; }
-    .filters { margin: 0 -18px 16px; padding: 8px 18px; }
+    .filters { position: static; margin: 0 0 16px; padding: 0; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; display: contents; }
+    #cat-row { position: sticky; top: 0; z-index: 5; flex-wrap: nowrap; gap: 6px; margin: 0 -18px; padding: 8px 18px; background: rgba(14,21,18,.95); border-bottom: 1px solid var(--line); }
+    #cat-row .cat-pill { font-size: 12px; padding: 8px 9px; white-space: nowrap; }
     .health-banner { flex-direction: column; align-items: flex-start; gap: 6px; }
     .footer-contact { text-align: left; }
     .register-head h2 { font-size: 36px; }

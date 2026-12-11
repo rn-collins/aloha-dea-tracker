@@ -140,7 +140,8 @@ test('the page ends with the pitch linking to Selected Work', () => {
   const html = renderPage(register());
   assert.ok(html.includes('Need one of these for your beat, your team or your filings?'));
   assert.ok(html.includes("I'm RN Collins, a neuroscientist and law student, and I built this tracker."));
-  assert.ok(html.includes('Everything here is made by me. I do the same for clients: strategy, content, operations. <a href="https://www.linkedin.com/in/rn-collins/" target="_blank" rel="noopener">DMs are open</a>.'));
+  assert.ok(html.includes('href="https://www.linkedin.com/in/rn-collins/" target="_blank" rel="noopener">Message me on LinkedIn</a>'));
+  assert.ok(!/made by me|DMs are open/i.test(html)); // the client line stays off website copy
   assert.ok(html.includes('class="pitch-link" href="https://rn-selected-work.vercel.app/">See what I build'));
   assert.ok(!/creator-analyst/i.test(html));
   assert.ok(html.includes('https://github.com/rn-collins/aloha-dea-tracker'));

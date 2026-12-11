@@ -531,7 +531,8 @@ export function renderPage(reg, now = Date.now(), view = {}) {
   .pitch h2 { font-family: var(--display); font-weight: 800; font-size: clamp(36px, 4.4vw, 60px); line-height: 1.08; text-transform: uppercase; color: var(--mint); margin-bottom: 18px; max-width: 18ch; }
   .pitch p { font-size: 18px; line-height: 1.6; margin-bottom: 12px; max-width: 64ch; }
   .pitch p + p { color: var(--muted); }
-  .client-line { color: var(--text) !important; font-weight: 500; }
+  .pitch-cta { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .pitch-second { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; color: var(--mint); text-underline-offset: 3px; }
   .pitch-link { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 14px 22px; background: var(--mint); color: var(--night); font-family: var(--mono); font-size: 15px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; text-decoration: none; border-radius: 4px; white-space: nowrap; transition: transform .15s ease, background .15s ease; }
   .pitch-link:hover { background: #8FF0C9; transform: translateY(-2px); }
 
@@ -667,10 +668,10 @@ export function renderPage(reg, now = Date.now(), view = {}) {
         <h2 id="pitch-title">Need one of these for your beat, your team or your filings?</h2>
         <p>I'm RN Collins, a neuroscientist and law student, and I built this tracker.</p>
         <p>I can build yours too: a tracker, a briefing tool, a small app or a plain-English guide, for newsrooms, compliance and policy teams, research groups, and businesses in cannabis, psychedelics or pharmacy.</p>
-        <p class="client-line">Everything here is made by me. I do the same for clients: strategy, content, operations. <a href="https://www.linkedin.com/in/rn-collins/" target="_blank" rel="noopener">DMs are open</a>.</p>
       </div>
       <div class="pitch-cta">
         <a class="pitch-link" href="https://rn-selected-work.vercel.app/">See what I build <svg class="arr" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9 9 3M4 3h5v5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></a>
+        <a class="pitch-second" href="https://www.linkedin.com/in/rn-collins/" target="_blank" rel="noopener">Message me on LinkedIn</a>
       </div>
     </section>
   </main>

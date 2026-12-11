@@ -8,6 +8,7 @@ const CAT_BADGE = {
   'Proposed Rule': 'badge-Proposed',
   'APQ / Quota': 'badge-APQ',
   'Temporary Order': 'badge-Temp',
+  'Notice of Intent': 'badge-Intent',
   'Registration': 'badge-Registration',
   'General Notice': 'badge-Notice',
 };
@@ -49,7 +50,7 @@ function renderDocCards(docs) {
     </a>`).join('');
 }
 
-const PRIORITY = ['High-signal', 'Final Rule', 'Proposed Rule', 'Temporary Order', 'APQ / Quota', 'All', 'Registration', 'General Notice'];
+const PRIORITY = ['High-signal', 'Final Rule', 'Proposed Rule', 'Notice of Intent', 'Temporary Order', 'APQ / Quota', 'All', 'Registration', 'General Notice'];
 
 function renderCatPills(reg) {
   const available = Object.keys(reg.categories || {});
@@ -178,6 +179,7 @@ export function renderPage(reg) {
   .badge-Proposed { background: #FDF3DC; color: #8F6721; }
   .badge-APQ { background: #E8D4ED; color: #6B2937; }
   .badge-Temp { background: #F5D4D4; color: #A43E27; }
+  .badge-Intent { background: #FFFFFF; color: #A43E27; box-shadow: inset 0 0 0 1px #A43E27; }
   .badge-Registration { background: #E8EAED; color: #5A5855; }
   .badge-Notice { background: #E8EAED; color: #5A5855; }
   .doc-title-text { font-size: 13px; font-weight: 600; color: #1C1B1F; line-height: 1.4; margin-bottom: 4px; }
@@ -273,6 +275,7 @@ function badgeClass(cat) {
   if (cat === 'Proposed Rule') return 'badge-Proposed';
   if (cat === 'APQ / Quota') return 'badge-APQ';
   if (cat === 'Temporary Order') return 'badge-Temp';
+  if (cat === 'Notice of Intent') return 'badge-Intent';
   if (cat === 'Registration') return 'badge-Registration';
   if (cat === 'General Notice') return 'badge-Notice';
   return 'badge-Notice';
@@ -357,7 +360,7 @@ async function load() {
     }
 
     // Category filters — high-signal types first
-    const PRIORITY = ['High-signal', 'Final Rule', 'Proposed Rule', 'Temporary Order', 'APQ / Quota', 'All', 'Registration', 'General Notice'];
+    const PRIORITY = ['High-signal', 'Final Rule', 'Proposed Rule', 'Notice of Intent', 'Temporary Order', 'APQ / Quota', 'All', 'Registration', 'General Notice'];
     const available = Object.keys(data.categories || {});
     const ordered = PRIORITY.filter(c => c === 'All' || c === 'High-signal' || available.includes(c));
     const remainder = available.filter(c => !ordered.includes(c)).sort();

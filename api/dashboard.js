@@ -109,7 +109,7 @@ export function renderPage(reg) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DEA Scheduling Monitor — Aloha AI Consulting</title>
+<title>DEA Scheduling Monitor by RN Collins</title>
 <meta name="description" content="Real-time tracker of DEA Federal Register publications covering controlled substance scheduling actions, quota orders, temporary placements, and proposed rules.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://aloha-dea-tracker.vercel.app/">
@@ -117,19 +117,19 @@ export function renderPage(reg) {
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://aloha-dea-tracker.vercel.app/">
-<meta property="og:title" content="DEA Scheduling Monitor — Aloha AI Consulting">
+<meta property="og:title" content="DEA Scheduling Monitor by RN Collins">
 <meta property="og:description" content="Automated primary-source intelligence: DEA Federal Register publications on controlled substance scheduling, quotas, and temporary orders.">
 <meta property="og:image" content="https://aloha-dea-tracker.vercel.app/og-image.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="DEA Scheduling Monitor by Aloha AI Consulting — DEA Federal Register publications swept weekly from the primary source.">
-<meta property="og:site_name" content="Aloha AI Consulting">
+<meta property="og:image:alt" content="DEA Scheduling Monitor by RN Collins. DEA Federal Register publications swept weekly from the primary source.">
+<meta property="og:site_name" content="RN Collins">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://aloha-dea-tracker.vercel.app/og-image.png">
-<meta name="twitter:image:alt" content="DEA Scheduling Monitor by Aloha AI Consulting.">
-<meta name="twitter:title" content="DEA Scheduling Monitor — Aloha AI Consulting">
+<meta name="twitter:image:alt" content="DEA Scheduling Monitor by RN Collins.">
+<meta name="twitter:title" content="DEA Scheduling Monitor by RN Collins">
 <meta name="twitter:description" content="Automated primary-source intelligence: DEA Federal Register publications on controlled substance scheduling, quotas, and temporary orders.">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Syne:wght@500;700&family=Manrope:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -203,7 +203,7 @@ export function renderPage(reg) {
 <div class="page">
   <header class="site-header">
     <div>
-      <div class="brand" aria-label="Aloha AI Consulting"><span class="brand-dot" aria-hidden="true"></span>Aloha AI Consulting</div>
+      <div class="brand"><span class="brand-dot" aria-hidden="true"></span>Made by RN Collins</div>
       <h1 class="doc-title">DEA Scheduling Monitor</h1>
       <p class="doc-sub">Automated system tracking DEA Federal Register publications for controlled substance scheduling actions</p>
     </div>
@@ -257,9 +257,9 @@ export function renderPage(reg) {
       </div>
     </div>
     <div class="footer-contact">
-      <a href="mailto:collins.ra@northeastern.edu?subject=Regulatory%20Intelligence%20Layer%20%E2%80%94%20Discovery%20Call%20Request">collins.ra@northeastern.edu</a><br>
-      <a href="tel:+18606814438">860-681-4438</a><br>
-      <a href="https://aloha-ai-consulting.vercel.app" target="_blank" rel="noopener">aloha-ai-consulting.vercel.app</a>
+      <a href="https://www.instagram.com/rn_collins/" target="_blank" rel="noopener">Message on Instagram</a><br>
+      <a href="https://www.linkedin.com/in/rn-collins/" target="_blank" rel="noopener">Connect on LinkedIn</a><br>
+      <a href="https://rn-selected-work.vercel.app/work" target="_blank" rel="noopener">All tools and projects</a>
     </div>
   <p><a href="https://github.com/rn-collins/aloha-dea-tracker" target="_blank" rel="noopener noreferrer">View source on GitHub ↗</a></p></footer>
 </div>

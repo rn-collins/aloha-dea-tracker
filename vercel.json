@@ -8,6 +8,10 @@
   ],
   "routes": [
     {
+      "src": "/api/(_register|sweep|dashboard|data)\\.js",
+      "status": 404
+    },
+    {
       "src": "/",
       "dest": "/api/dashboard"
     },

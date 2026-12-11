@@ -94,3 +94,29 @@ test('an unreadable store degrades to the loading state instead of a blank page'
   assert.ok(html.includes('Source health is loading'));
   assert.match(html, /id="stat-relevant">&mdash;</);
 });
+
+test('the first screen says who it is for and what changed this week', () => {
+  const html = renderPage(register());
+  assert.ok(html.includes('What did the DEA'));
+  assert.ok(html.includes('lawyers, law students'));
+  // fixture: sweep Aug 18, two high-signal documents published Aug 12
+  assert.match(html, /class="week-num">2<\/span> new scheduling actions/);
+  assert.ok(html.includes('href="#fr-2026-00001"'));
+  assert.ok(html.includes('Plus 1 registration and enforcement notice published'));
+  assert.ok(html.includes('This week (3)'));
+});
+
+test('the description is honest about the weekly cadence', () => {
+  const html = renderPage(register());
+  assert.ok(!/real-time/i.test(html));
+  assert.ok(html.includes('Checked every Monday at 09:00 UTC'));
+  assert.ok(html.includes('Checked Tue, Aug 18, 04:01 UTC'));
+});
+
+test('the browser re-render uses the same card template as the server', () => {
+  const html = renderPage(register());
+  const script = html.slice(html.lastIndexOf('<script>'));
+  assert.ok(script.includes('function docCardsHtml('));
+  assert.ok(script.includes('function esc('));
+  assert.ok(!/onclick=/.test(html));
+});

@@ -1,4 +1,5 @@
 import { loadRegister } from './_register.js';
+import { loadPreviewRegister } from './_preview.js';
 
 // ---------------------------------------------------------------------------
 // Shared templates.
@@ -709,6 +710,7 @@ export default async function handler(req, res) {
   // placeholders and let the client script try the endpoint itself.
   let reg = null;
   try { reg = await loadRegister(); } catch { reg = null; }
+  if (!reg) { try { reg = await loadPreviewRegister(); } catch { reg = null; } }
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');

@@ -212,10 +212,52 @@ test('tiles claim only the 180-day window', () => {
   assert.equal((html.match(/<div class="stat-sub">last 180 days<\/div>/g) || []).length, 3);
 });
 
-test('a withdrawal is tagged and never listed as a scheduling', () => {
-  const d = doc({ category: 'Temporary Order', title: 'Withdrawal of Temporary Placement of Mitragynine Pseudoindoxyl in Schedule I' });
-  const html = renderPage(register({ documents: [d], high_signal_count: 1 })).split('<script>\n')[0];
-  assert.ok(html.includes('<span class="tag-corr">Withdrawal</span>'));
+// Real DEA titles, action lines and (shortened) abstracts.
+const withdrawnOrder = { type: 'Rule', title: 'Withdrawal of Temporary Placement of Mitragynine Pseudoindoxyl in Schedule I', action: 'Withdrawal of temporary order.',
+  abstract: 'On August 26, 2026, the Drug Enforcement Administration (DEA) issued a temporary order to temporarily place mitragynine pseudoindoxyl in schedule I.' };
+const withdrawnIntent = { type: 'Proposed Rule', title: 'Withdrawal of Notice of Intent to Temporarily Place 7-Hydroxymitragynine Above a Specified Threshold in Schedule I', action: 'Withdrawal of notice of intent.',
+  abstract: 'On July 6, 2026, DEA issued a notice of intent to publish a temporary order to schedule 7-hydroxymitragynine in schedule I.' };
+
+test('withdrawals have their own type, from the title or the action line', () => {
+  const w = { category: 'Withdrawal', signal_tier: 'high' };
+  assert.deepEqual(classify(withdrawnOrder), w);
+  assert.deepEqual(classify(withdrawnIntent), w);
+  assert.deepEqual(classify({ type: 'Proposed Rule', title: 'Schedules of Controlled Substances: Rescheduling of Marijuana; Withdrawal' }), w);
+  // only the action line says it
+  assert.deepEqual(classify({ type: 'Proposed Rule', title: 'Schedules of Controlled Substances: Placement of X in Schedule I', action: 'Withdrawal of proposed rule and withdrawal of notice of hearing.' }), w);
+});
+
+test('a mention of a withdrawal is not a withdrawal', () => {
+  const order = { type: 'Rule', title: 'Schedules of Controlled Substances: Temporary Placement of MGM-15 and MGM-16 in Schedule I', action: 'Temporary amendment; temporary scheduling order.',
+    abstract: 'DEA is issuing this temporary order. DEA is publishing a withdrawal of the August 26, 2026 temporary order elsewhere in this issue.' };
+  assert.equal(classify(order).category, 'Temporary Order');
+  for (const d of [
+    { type: 'Notice', title: 'Mark Allen, D.D.S.; Rescission of Final Agency Action and Withdrawal of Order To Show Cause' },
+    { type: 'Notice', title: 'Withdrawal of Order To Show Cause', abstract: 'The registrant handled schedule II controlled substances.' },
+    { type: 'Rule', title: 'Dispensing of Narcotic Drugs To Relieve Acute Withdrawal Symptoms of Opioid Use Disorder', action: 'Final rule.' },
+    { type: 'Rule', title: 'Technical Amendment to the Regulation Regarding Amendments to Applications', abstract: 'The provision regarding amendments to and withdrawal of registration applications also applies to renewal.' },
+  ]) assert.notEqual(classify(d).category, 'Withdrawal', d.title);
+});
+
+test('stored withdrawals are relabelled on read', () => {
+  const saved = (d, category) => correctStored({ ...d, action: undefined, category, signal_tier: 'high' }).category;
+  assert.equal(saved(withdrawnOrder, 'Temporary Order'), 'Withdrawal');
+  assert.equal(saved(withdrawnIntent, 'Notice of Intent'), 'Withdrawal');
+});
+
+test('withdrawals show what was withdrawn and count as nothing else', () => {
+  const rows = [doc({ ...withdrawnOrder, ...classify(withdrawnOrder), document_number: 'a' }), doc({ ...withdrawnIntent, ...classify(withdrawnIntent), document_number: 'b' })];
+  const html = renderPage(register({ documents: rows, categories: { Withdrawal: 2 }, high_signal_count: 2, total_documents: 2 })).split('<script>\n')[0];
+  const week = html.split('id="this-week"')[1].split('id="source-health"')[0];
+  const list = html.split('id="doc-list"')[1];
+  for (const part of [week, list]) {
+    assert.equal((part.match(/class="doc-type-badge badge-Notice"[^>]*>Withdrawal</g) || []).length, 2);
+    assert.ok(part.includes('<span class="tag-corr">Withdraws a temporary order</span>'));
+    assert.ok(part.includes('<span class="tag-corr">Withdraws a notice of intent</span>'));
+  }
+  assert.ok(html.includes('Withdrawal (2)'));
+  assert.match(html, /id="stat-temp">0</);
+  assert.ok(html.includes('incl. 0 notices of intent'));
   assert.ok(html.includes('<div class="latest" id="latest"></div>'));
   assert.ok(!html.includes('>No substance was scheduled this week.'));
 });

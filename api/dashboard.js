@@ -34,6 +34,7 @@ function badgeClassOf(cat) {
     'Notice of Intent': 'badge-Intent',
     'APQ / Quota': 'badge-APQ',
     'Temporary Order': 'badge-Temp',
+    'Withdrawal': 'badge-Notice',
     'Registration': 'badge-Registration',
     'General Notice': 'badge-Notice',
   })[cat] || 'badge-Notice';
@@ -84,10 +85,15 @@ function abstractText(v) {
   return cleanText(whole).replace(/[\s.,;:]+$/, '') + '…';
 }
 
-// Corrections and withdrawals keep their type but carry a second tag.
+// A second tag beside the type. A withdrawal's says what was withdrawn, when
+// the title names it. A correction keeps the type of what it corrects.
 function docTag(doc) {
   const t = String(doc.title || '');
-  return /^\s*withdrawal of\b/i.test(t) ? 'Withdrawal' : /;\s*correction\.?\s*$/i.test(t) ? 'Correction' : '';
+  if (doc.category === 'Withdrawal') {
+    return /\bwithdrawal of (the )?notice of intent\b/i.test(t) ? 'Withdraws a notice of intent'
+      : /\bwithdrawal of (the )?temporary (order|placement|scheduling)\b/i.test(t) ? 'Withdraws a temporary order' : '';
+  }
+  return /;\s*correction\.?\s*$/i.test(t) ? 'Correction' : '';
 }
 
 // Did this document put a substance in a schedule, move it, or take it out?
@@ -96,7 +102,7 @@ function schedulingEffect(doc) {
   const title = cleanText(doc.title).toLowerCase();
   const text = title + ' ' + cleanText(doc.abstract).toLowerCase();
   const moves = /\b(plac(e|es|ed|ing|ement)|re-?schedul\w*|de-?schedul\w*|transfer\w*|remov(e|es|ed|ing|al)|add(s|ed|ing|ition)?|listing|temporar\w*)\b/;
-  if (docTag(doc)) return 'unknown';
+  if (doc.category === 'Withdrawal' || docTag(doc)) return 'unknown';
   if (['Proposed Rule', 'Notice of Intent', 'APQ / Quota', 'Registration'].includes(doc.category)) return 'no';
   if (['Final Rule', 'Temporary Order'].includes(doc.category) && /\bplacement of .+ (in|into) schedule [iv]+\b/.test(title)) return 'yes';
   if (doc.category === 'Final Rule' && /\b(registrations?|telemedicine|recordkeeping|reporting|fees?)\b/.test(title) && !moves.test(text)) return 'no';
@@ -201,7 +207,7 @@ function checkLine(lastSweep, now) {
 // ---------------------------------------------------------------------------
 
 const PRIMARY = ['This week', 'High-signal', 'All'];
-const TYPE_ORDER = ['Final Rule', 'Proposed Rule', 'Notice of Intent', 'Temporary Order', 'APQ / Quota', 'Registration', 'General Notice'];
+const TYPE_ORDER = ['Final Rule', 'Proposed Rule', 'Notice of Intent', 'Temporary Order', 'Withdrawal', 'APQ / Quota', 'Registration', 'General Notice'];
 
 function typeList(categories) {
   const available = Object.keys(categories || {});
@@ -252,7 +258,7 @@ function renderWeek(reg, win, weekHigh, weekAll, latestHigh) {
     + perDay.map((v, i) => '<span class="bar' + (v === max && v > 0 ? ' peak' : '') + '"><b>' + (v || '') + '</b><i style="height:' + (v ? Math.max(12, Math.round(v / max * 100)) : 4) + '%"></i><em>' + fmtDay(days[i] + 'T12:00:00Z', { weekday: 'narrow' }) + '</em></span>').join('')
     + '</div>';
   const verdict = nothingScheduled(weekAll) ? '<p class="week-verdict">No substance was scheduled this week.</p>' : '';
-  const item = (d) => `<li><a href="#fr-${esc(d.document_number)}"><span class="doc-type-badge ${badgeClassOf(d.category)}">${esc(d.category)}</span><span class="week-title">${esc(titleText(d.title))}</span><span class="week-meta">${esc(d.citation)} &middot; ${fmtDay(d.publication_date, { weekday: 'short', month: 'short', day: 'numeric' })}</span></a></li>`;
+  const item = (d) => `<li><a href="#fr-${esc(d.document_number)}"><span class="doc-type-badge ${badgeClassOf(d.category)}">${esc(d.category)}</span>${docTag(d) ? `<span class="tag-corr">${docTag(d)}</span>` : ''}<span class="week-title">${esc(titleText(d.title))}</span><span class="week-meta">${esc(d.citation)} &middot; ${fmtDay(d.publication_date, { weekday: 'short', month: 'short', day: 'numeric' })}</span></a></li>`;
 
   if (weekHigh.length) {
     return `<div class="week-head"><p class="week-kicker">This week &middot; ${range}</p>${spark}</div>
@@ -667,7 +673,7 @@ export function renderPage(reg, now = Date.now(), view = {}) {
       <div class="section-label" id="doc-section-label">${sectionLabel}</div>
       <p class="sr-only" id="result-count" aria-live="polite"></p>
       <div class="doc-list" id="doc-list" role="list" aria-label="Documents">${docListHtml}</div>
-      <p class="fineprint" role="note">The default High-signal view puts final rules, proposed scheduling rules, notices of intent, temporary orders and quota actions first. A notice of intent says DEA plans to issue a temporary order; the order itself is listed as a temporary order. Registrations and general notices stay available as reference types. Counts cover the same 180-day DEA document set and add up to All. Source data comes directly from the Federal Register API (federalregister.gov), checked every Monday at 09:00 UTC. This tool finds documents for information only. It is not legal advice and not a complete legal or regulatory review. Consult a licensed attorney about specific regulatory questions.</p>
+      <p class="fineprint" role="note">The default High-signal view puts final rules, proposed scheduling rules, notices of intent, temporary orders, withdrawals and quota actions first. A notice of intent says DEA plans to issue a temporary order; the order itself is listed as a temporary order. A withdrawal takes back an earlier document. Registrations and general notices stay available as reference types. Counts cover the same 180-day DEA document set and add up to All. Source data comes directly from the Federal Register API (federalregister.gov), checked every Monday at 09:00 UTC. This tool finds documents for information only. It is not legal advice and not a complete legal or regulatory review. Consult a licensed attorney about specific regulatory questions.</p>
     </section>
 
     <section class="pitch" aria-labelledby="pitch-title">

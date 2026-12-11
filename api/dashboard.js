@@ -277,7 +277,7 @@ export function renderPage(reg, now = Date.now(), view = {}) {
   const statRules = reg ? (cats['Final Rule'] || 0) : '&mdash;';
   const statProposed = reg ? (cats['Proposed Rule'] || 0) : '&mdash;';
   const statTemp = reg ? ((cats['Temporary Order'] || 0) + (cats['Notice of Intent'] || 0) + (cats['APQ / Quota'] || 0)) : '&mdash;';
-  const statTempSub = reg ? `last 180 days, incl. ${cats['Notice of Intent'] || 0} notices of intent` : 'last 180 days';
+  const statTempSub = reg ? `last 180 days, incl. ${cats['Notice of Intent'] || 0} notice${cats['Notice of Intent'] === 1 ? '' : 's'} of intent` : 'last 180 days';
 
   const docs = reg?.documents || [];
   const highDocs = docs.filter((d) => d.signal_tier === 'high');
@@ -861,7 +861,7 @@ async function load() {
     document.getElementById('stat-rules').textContent = (data.categories?.['Final Rule'] || 0);
     document.getElementById('stat-proposed').textContent = (data.categories?.['Proposed Rule'] || 0);
     document.getElementById('stat-temp').textContent = (data.categories?.['Temporary Order'] || 0) + (data.categories?.['Notice of Intent'] || 0) + (data.categories?.['APQ / Quota'] || 0);
-    document.getElementById('stat-temp-sub').textContent = 'last 180 days, incl. ' + (data.categories?.['Notice of Intent'] || 0) + ' notices of intent';
+    document.getElementById('stat-temp-sub').textContent = 'last 180 days, incl. ' + (data.categories?.['Notice of Intent'] || 0) + ' notice' + (data.categories?.['Notice of Intent'] === 1 ? '' : 's') + ' of intent';
     document.getElementById('last-updated').innerHTML = checkLine(data.last_sweep, Date.now());
 
     const cats = data.categories || {};

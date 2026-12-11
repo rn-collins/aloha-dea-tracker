@@ -271,7 +271,7 @@ test('the notice of intent label and filter are rendered', () => {
   assert.match(html, /class="doc-type-badge badge-Intent"[^>]*>Notice of Intent</);
   assert.ok(html.includes('Notice of Intent (1)'));
   assert.match(html, /id="stat-temp">2</); // the tile says how many are notices
-  assert.ok(html.includes('last 180 days, incl. 1 notices of intent'));
+  assert.ok(html.includes('last 180 days, incl. 1 notice of intent'));
 });
 
 // A publication date is a calendar day, not a moment. Run in its own process

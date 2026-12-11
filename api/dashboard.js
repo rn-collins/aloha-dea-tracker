@@ -224,8 +224,10 @@ export function renderPage(reg, now = Date.now()) {
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0E1512">
 <link rel="canonical" href="https://aloha-dea-tracker.vercel.app/">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://aloha-dea-tracker.vercel.app/">
 <meta property="og:title" content="${ogTitle}">

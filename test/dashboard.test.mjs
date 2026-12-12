@@ -26,7 +26,7 @@ const register = (over = {}) => ({
   last_sweep: '2026-08-18T04:01:15.818Z',
   source_health: {
     status: 'stale', stale: true, last_success: '2026-08-18T04:01:15.818Z',
-    cadence: 'Weekly · Mondays 09:00 UTC', error: null,
+    cadence: 'Every weekday at 15:00 UTC', error: null,
   },
   total_documents: 3,
   high_signal_count: 2,
@@ -148,4 +148,36 @@ test('publication dates do not shift for readers in Hawaii', () => {
     env: { ...process.env, TZ: 'Pacific/Honolulu' }, encoding: 'utf8',
   });
   assert.deepEqual(JSON.parse(out), { offset: 600, server: 'Oct 14, 2026', browser: 'Oct 14, 2026' });
+});
+
+const withdrawnOrder = { type: 'Rule', title: 'Withdrawal of Temporary Placement of Mitragynine Pseudoindoxyl in Schedule I', action: 'Withdrawal of temporary order.',
+  abstract: 'On August 26, 2026, the Drug Enforcement Administration (DEA) issued a temporary order to temporarily place mitragynine pseudoindoxyl in schedule I.' };
+const withdrawnIntent = { type: 'Proposed Rule', title: 'Withdrawal of Notice of Intent to Temporarily Place 7-Hydroxymitragynine Above a Specified Threshold in Schedule I', action: 'Withdrawal of notice of intent.',
+  abstract: 'On July 6, 2026, DEA issued a notice of intent to publish a temporary order to schedule 7-hydroxymitragynine in schedule I.' };
+
+test('withdrawals have their own type, from the title or the action line', () => {
+  const w = { category: 'Withdrawal', signal_tier: 'high' };
+  assert.deepEqual(classify(withdrawnOrder), w);
+  assert.deepEqual(classify(withdrawnIntent), w);
+  assert.deepEqual(classify({ type: 'Proposed Rule', title: 'Schedules of Controlled Substances: Rescheduling of Marijuana; Withdrawal' }), w);
+  // only the action line says it
+  assert.deepEqual(classify({ type: 'Proposed Rule', title: 'Schedules of Controlled Substances: Placement of X in Schedule I', action: 'Withdrawal of proposed rule and withdrawal of notice of hearing.' }), w);
+});
+
+test('a mention of a withdrawal is not a withdrawal', () => {
+  const order = { type: 'Rule', title: 'Schedules of Controlled Substances: Temporary Placement of MGM-15 and MGM-16 in Schedule I', action: 'Temporary amendment; temporary scheduling order.',
+    abstract: 'DEA is issuing this temporary order. DEA is publishing a withdrawal of the August 26, 2026 temporary order elsewhere in this issue.' };
+  assert.equal(classify(order).category, 'Temporary Order');
+  for (const d of [
+    { type: 'Notice', title: 'Mark Allen, D.D.S.; Rescission of Final Agency Action and Withdrawal of Order To Show Cause' },
+    { type: 'Notice', title: 'Withdrawal of Order To Show Cause', abstract: 'The registrant handled schedule II controlled substances.' },
+    { type: 'Rule', title: 'Dispensing of Narcotic Drugs To Relieve Acute Withdrawal Symptoms of Opioid Use Disorder', action: 'Final rule.' },
+    { type: 'Rule', title: 'Technical Amendment to the Regulation Regarding Amendments to Applications', abstract: 'The provision regarding amendments to and withdrawal of registration applications also applies to renewal.' },
+  ]) assert.notEqual(classify(d).category, 'Withdrawal', d.title);
+});
+
+test('stored withdrawals are relabelled on read', () => {
+  const saved = (d, category) => correctStored({ ...d, action: undefined, category, signal_tier: 'high' }).category;
+  assert.equal(saved(withdrawnOrder, 'Temporary Order'), 'Withdrawal');
+  assert.equal(saved(withdrawnIntent, 'Notice of Intent'), 'Withdrawal');
 });

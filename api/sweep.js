@@ -14,7 +14,7 @@ async function fetchDEADocs() {
   const params = new URLSearchParams();
   params.append('conditions[agencies][]', 'drug-enforcement-administration');
   params.append('conditions[publication_date][gte]', since.toISOString().split('T')[0]);
-  for (const field of ['title', 'document_number', 'publication_date', 'type', 'abstract', 'html_url', 'citation']) {
+  for (const field of ['title', 'document_number', 'publication_date', 'type', 'abstract', 'action', 'html_url', 'citation']) {
     params.append('fields[]', field);
   }
   params.append('per_page', '1000');

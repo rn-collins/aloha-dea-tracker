@@ -9,6 +9,7 @@ const CAT_BADGE = {
   'APQ / Quota': 'badge-APQ',
   'Temporary Order': 'badge-Temp',
   'Notice of Intent': 'badge-Intent',
+  'Withdrawal': 'badge-Withdrawal',
   'Registration': 'badge-Registration',
   'General Notice': 'badge-Notice',
 };
@@ -50,7 +51,7 @@ function renderDocCards(docs) {
     </a>`).join('');
 }
 
-const PRIORITY = ['High-signal', 'Final Rule', 'Proposed Rule', 'Notice of Intent', 'Temporary Order', 'APQ / Quota', 'All', 'Registration', 'General Notice'];
+const PRIORITY = ['High-signal', 'Final Rule', 'Proposed Rule', 'Notice of Intent', 'Temporary Order', 'Withdrawal', 'APQ / Quota', 'All', 'Registration', 'General Notice'];
 
 function renderCatPills(reg) {
   const available = Object.keys(reg.categories || {});
@@ -83,7 +84,7 @@ export function renderPage(reg) {
     ? (success
         ? `Last successful sweep ${success.toLocaleString('en-US', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' })} UTC. `
         : 'No successful sweep recorded. ')
-      + (health.cadence || 'Weekly cadence.')
+      + (health.cadence || 'Checked every weekday.')
       + (health.error ? ' The previous dataset is still shown.' : '')
     : 'Checking the Federal Register refresh cadence.';
 
@@ -180,6 +181,7 @@ export function renderPage(reg) {
   .badge-APQ { background: #E8D4ED; color: #6B2937; }
   .badge-Temp { background: #F5D4D4; color: #A43E27; }
   .badge-Intent { background: #FFFFFF; color: #A43E27; box-shadow: inset 0 0 0 1px #A43E27; }
+  .badge-Withdrawal { background: #FFFFFF; color: #3A3A3A; box-shadow: inset 0 0 0 1px #3A3A3A; }
   .badge-Registration { background: #E8EAED; color: #5A5855; }
   .badge-Notice { background: #E8EAED; color: #5A5855; }
   .doc-title-text { font-size: 13px; font-weight: 600; color: #1C1B1F; line-height: 1.4; margin-bottom: 4px; }
@@ -276,6 +278,7 @@ function badgeClass(cat) {
   if (cat === 'APQ / Quota') return 'badge-APQ';
   if (cat === 'Temporary Order') return 'badge-Temp';
   if (cat === 'Notice of Intent') return 'badge-Intent';
+  if (cat === 'Withdrawal') return 'badge-Withdrawal';
   if (cat === 'Registration') return 'badge-Registration';
   if (cat === 'General Notice') return 'badge-Notice';
   return 'badge-Notice';
@@ -344,7 +347,7 @@ async function load() {
     document.getElementById('health-state').textContent=state;
     box.querySelector('.health-title').textContent=state==='healthy'?'Federal Register source healthy':state==='stale'?'Data may be stale':state==='failed'?'Source refresh failed':'Source health unavailable';
     const success=health.last_success?new Date(health.last_success):null;
-    box.querySelector('.health-detail').textContent=(success?'Last successful sweep '+success.toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})+'. ':'No successful sweep recorded. ')+(health.cadence||'Weekly cadence.')+(health.error?' The previous dataset is still shown.':'');
+    box.querySelector('.health-detail').textContent=(success?'Last successful sweep '+success.toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})+'. ':'No successful sweep recorded. ')+(health.cadence||'Checked every weekday.')+(health.error?' The previous dataset is still shown.':'');
 
     // Stats
     document.getElementById('stat-relevant').textContent = data.high_signal_count;
@@ -361,7 +364,7 @@ async function load() {
     }
 
     // Category filters — high-signal types first
-    const PRIORITY = ['High-signal', 'Final Rule', 'Proposed Rule', 'Notice of Intent', 'Temporary Order', 'APQ / Quota', 'All', 'Registration', 'General Notice'];
+    const PRIORITY = ['High-signal', 'Final Rule', 'Proposed Rule', 'Notice of Intent', 'Temporary Order', 'Withdrawal', 'APQ / Quota', 'All', 'Registration', 'General Notice'];
     const available = Object.keys(data.categories || {});
     const ordered = PRIORITY.filter(c => c === 'All' || c === 'High-signal' || available.includes(c));
     const remainder = available.filter(c => !ordered.includes(c)).sort();

@@ -35,7 +35,7 @@ function parseRedis(value) {
   return value;
 }
 
-const STALE_AFTER_MS = 8 * 24 * 60 * 60 * 1000;
+const STALE_AFTER_MS = 4 * 24 * 60 * 60 * 1000;
 
 export async function loadRegister() {
   const redis = redisClient();
@@ -68,7 +68,7 @@ export async function loadRegister() {
     last_success: successTime,
     age_hours: Number.isFinite(ageMs) ? Math.round(ageMs / 360000) / 10 : null,
     stale,
-    cadence: 'Weekly · Mondays 09:00 UTC',
+    cadence: 'Every weekday at 15:00 UTC',
     records_received: health.records_received ?? docs.length,
     total_available: health.total_available ?? (Number(totalFound) || docs.length),
     error: health.error || lastError || null,

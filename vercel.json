@@ -3,7 +3,7 @@
   "crons": [
     {
       "path": "/api/sweep",
-      "schedule": "0 9 * * 1"
+      "schedule": "0 15 * * 1-5"
     }
   ],
   "routes": [

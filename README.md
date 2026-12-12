@@ -1,6 +1,6 @@
 # DEA Scheduling Monitor
 
-Real-time tracker of DEA Federal Register publications covering controlled substance scheduling actions, quota orders, temporary placements, and proposed rules.
+Weekday tracker of DEA Federal Register publications covering controlled substance scheduling actions, quota orders, temporary placements, and proposed rules. The sweep runs Monday to Friday at 15:00 UTC (`vercel.json` cron).
 
 **Live:** https://aloha-dea-tracker.vercel.app
 
